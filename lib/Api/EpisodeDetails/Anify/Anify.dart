@@ -16,7 +16,8 @@ class Anify {
       Media mediaData) async {
     final int? anilistId =
         mediaData.idAnilist ?? (!mediaData.mal ? mediaData.id : null);
-    final int? malId = mediaData.idMAL;
+    final int? malId =
+        mediaData.idMAL ?? (mediaData.mal ? mediaData.id : null);
 
     if (anilistId == null && malId == null) return {};
 

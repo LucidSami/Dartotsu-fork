@@ -109,6 +109,27 @@ void main() {
       expect(media.genre, isEmpty);
       expect(media.episodes, isEmpty);
     });
+
+    test('DMedia.fromJson extracts cover from thumbnail_url and normalizes // urls', () {
+      final media = DMedia.fromJson({
+        'title': 'Aniyomi Title',
+        'url': '/series/123',
+        'thumbnail_url': '//images.cdn.com/cover.jpg',
+      });
+      expect(media.cover, 'https://images.cdn.com/cover.jpg');
+      expect(media.toJson()['thumbnail_url'], 'https://images.cdn.com/cover.jpg');
+      expect(media.toJson()['cover'], 'https://images.cdn.com/cover.jpg');
+    });
+
+    test('DMedia.fromJson extracts cover from posterUrl and trims whitespace', () {
+      final media = DMedia.fromJson({
+        'name': 'CloudStream Title',
+        'url': '/watch/456',
+        'posterUrl': '   https://cdn.example.com/poster.webp   ',
+      });
+      expect(media.title, 'CloudStream Title');
+      expect(media.cover, 'https://cdn.example.com/poster.webp');
+    });
   });
 
   group('Video.fromJson', () {

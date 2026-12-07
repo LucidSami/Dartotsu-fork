@@ -17,6 +17,7 @@ class Anime {
   List<String> ed;
 
   Studio? mainStudio;
+  List<Studio> producers;
   author? mediaAuthor;
 
   String? youtube;
@@ -38,6 +39,7 @@ class Anime {
     List<String>? op,
     List<String>? ed,
     this.mainStudio,
+    List<Studio>? producers,
     this.mediaAuthor,
     this.youtube,
     this.nextAiringEpisode,
@@ -49,7 +51,8 @@ class Anime {
     this.fillerEpisodes,
     this.anifyEpisodes,
   })  : op = op ?? [],
-        ed = ed ?? [];
+        ed = ed ?? [],
+        producers = producers ?? [];
 
   factory Anime.fromJson(Map<String, dynamic> json) => _$AnimeFromJson(json);
 

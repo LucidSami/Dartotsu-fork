@@ -9,12 +9,11 @@ import 'package:dartotsu_extension_bridge/AddonManager.dart';
 import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
 import 'package:dartotsu_extension_bridge/Models/Video.dart' as v;
 import 'package:flutter/material.dart';
-import 'package:get/get_core/src/get_main.dart';
-import 'package:get/get_instance/src/extension_instance.dart';
-import 'package:get/get_rx/src/rx_types/rx_types.dart';
-import 'package:get/get_state_manager/src/simple/get_controllers.dart';
+import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+import 'BaseVideoPlayer.dart';
 
 class MPVDecoder {
   final String id;
@@ -43,26 +42,10 @@ class MPVDecoder {
   }
 }
 
-class MediaKitPlayer extends GetxController {
-  Rx<BoxFit> resizeMode;
-  PlayerSettings settings;
-
+class MediaKitPlayer extends BaseVideoPlayer {
   late Player player;
   late VideoController videoController;
 
-  Rx<Duration> currentTime = Duration.zero.obs;
-  Rx<Duration> maxTime = Duration.zero.obs;
-  Rx<Duration> bufferingTime = Duration.zero.obs;
-  RxBool isBuffering = true.obs;
-  RxBool isPlaying = false.obs;
-  RxBool isCompleted = false.obs;
-  RxList<SubtitleTrack> subtitles = <SubtitleTrack>[].obs;
-  RxList<AudioTrack> audios = <AudioTrack>[].obs;
-  RxList<String> subtitle = <String>[].obs;
-  RxList<Chapter> chapters = <Chapter>[].obs;
-  Rx<double> currentSpeed = 1.0.obs;
-  Rx<String?> currentSubtitleLanguage = Rx<String?>(null);
-  Rx<String?> currentSubtitleUri = Rx<String?>(null);
   late final List<MPVDecoder>? supportedDecoders;
   Rx<MPVDecoder?> currentDecoder = Rx<MPVDecoder?>(null);
 
@@ -70,7 +53,7 @@ class MediaKitPlayer extends GetxController {
     return const VideoControllerConfiguration();
   }
 
-  MediaKitPlayer(this.resizeMode, this.settings) {
+  MediaKitPlayer(super.resizeMode, PlayerSettings super.settings) {
     player = Player(
       configuration: const PlayerConfiguration(
         logLevel: MPVLogLevel.v,
@@ -135,16 +118,21 @@ class MediaKitPlayer extends GetxController {
         await _setNativeProperty("video-sync", "audio");
         await _setNativeProperty("initial-audio-sync", "yes");
         await _setNativeProperty("demuxer-thread", "yes");
-        await _setNativeProperty("demuxer-readahead-secs", "36000"); // 10 hours readahead - aggressive preloading
+        await _setNativeProperty("demuxer-readahead-secs", "36000"); // Aggressive readahead to 100%
         await _setNativeProperty("cache", "yes");
+        await _setNativeProperty("cache-on-disk", "yes");
+        await _setNativeProperty("cache-secs", "36000");
         await _setNativeProperty("cache-pause", "yes");
         await _setNativeProperty("cache-pause-initial", "yes");
-        await _setNativeProperty("cache-pause-wait", "3");
-        await _setNativeProperty("network-timeout", "10");
-        await _setNativeProperty("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
+        await _setNativeProperty("cache-pause-wait", "2");
+        await _setNativeProperty("network-timeout", "30");
+        await _setNativeProperty(
+          "stream-lavf-o",
+          "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5,rw_timeout=30000000",
+        );
         await _setNativeProperty("cache-dir", cacheDir);
-        await _setNativeProperty("demuxer-max-bytes", "268435456"); // 256 MB buffer in memory
-        await _setNativeProperty("demuxer-max-back-bytes", "134217728"); // 128 MB seek-back buffer
+        await _setNativeProperty("demuxer-max-bytes", "67108864"); // 64 MB RAM cap; rest spills to disk cache
+        await _setNativeProperty("demuxer-max-back-bytes", "67108864"); // 64 MB RAM back-buffer + disk seek-back
         await _setNativeProperty("framedrop", "vo");
         await _setNativeProperty("vd-lavc-framedrop", "nonkey");
 
@@ -201,62 +189,108 @@ class MediaKitPlayer extends GetxController {
     }
   }
 
+  @override
   Future<void> pause() => videoController.player.pause();
 
+  @override
   Future<void> play() => videoController.player.play();
 
+  @override
   Future<void> playOrPause() => videoController.player.playOrPause();
 
+  @override
   Future<void> seek(Duration duration) => videoController.player.seek(duration);
 
+  @override
+  Future<void> seekFast(Duration duration) async {
+    if (player.platform is NativePlayer) {
+      await nativeCommand([
+        'seek',
+        duration.inSeconds.toString(),
+        'absolute+keyframes',
+      ]);
+    } else {
+      await seek(duration);
+    }
+  }
+
+  @override
+  Future<void> stepFrame(bool forward) async {
+    if (player.platform is NativePlayer) {
+      await nativeCommand([
+        forward ? 'frame-step' : 'frame-back-step',
+        '1',
+        'seek',
+      ]);
+    }
+  }
+
+  @override
   Future<void> setRate(double rate) => videoController.player.setRate(rate);
 
+  @override
   Future<void> setVolume(double volume) =>
       videoController.player.setVolume(volume);
 
-  Future<void> open(v.Video video, Duration duration) async {
-    var url = video.url;
+  v.Video? _lastVideo;
+  String? _lastEpisodeNumber;
 
-    if (_isTorrent(url)) {
-      final addon = Get.find<AddonManager>().get<LibtorrentAddon>();
-      final fileIndex = int.tryParse(video.headers?['fileId'] ?? video.headers?['file_index'] ?? '');
-
-      final stream = await addon.startStream(url: url, fileIndex: fileIndex);
-
-      url = stream;
-    } else if (_isTorrServerStream(url)) {
-      try {
-        final addon = Get.find<AddonManager>().get<LibtorrentAddon>();
-        await addon.ensureStarted();
-      } catch (_) {}
-    } else {
-      try {
-        final addon = Get.find<AddonManager>().get<LibtorrentAddon>();
-        addon.stop();
-      } catch (_) {}
-    }
+  @override
+  Future<void> open(
+    v.Video video,
+    Duration duration, {
+    String? episodeNumber,
+  }) async {
+    _lastVideo = video;
+    _lastEpisodeNumber = episodeNumber;
+    final url = await resolvePlaybackUrl(video, episodeNumber: episodeNumber);
 
     await VideoCacheManager().clearCache();
     await _configureNativePlayerCaching();
     await videoController.player.open(
       Media(url, start: duration, httpHeaders: video.headers),
     );
+    final externalAudios = (video.audios ?? const <v.Track>[])
+        .where((a) => a.file != null && a.file!.trim().isNotEmpty && int.tryParse(a.file!.trim()) == null)
+        .toList();
+    if (externalAudios.isNotEmpty) {
+      // Wait briefly for demuxer track probe before attaching external audio streams.
+      Future.delayed(const Duration(milliseconds: 600), () async {
+        final hasEmbeddedAudio = videoController.player.state.tracks.audio
+            .any((t) => t.id != 'auto' && t.id != 'no');
+        if (!hasEmbeddedAudio) {
+          final first = externalAudios.first;
+          await setAudio(
+            first.file!.trim(),
+            first.label ?? 'Audio',
+            true,
+          );
+        }
+      });
+    }
   }
 
-  bool _isTorrent(String url) {
-    final lower = url.toLowerCase();
-
-    return lower.startsWith("magnet:") ||
-        lower.endsWith(".torrent") ||
-        lower.contains(".torrent?");
+  @override
+  Future<void> switchTorrentFile(int fileId) async {
+    final addon = Get.find<AddonManager>().get<LibtorrentAddon>();
+    final streamUrl = await addon.switchFile(fileId);
+    final updatedVideo = v.Video(
+      _lastVideo?.title ?? 'Torrent Stream',
+      streamUrl,
+      _lastVideo?.quality ?? 'Default',
+      headers: _lastVideo?.headers,
+      subtitles: _lastVideo?.subtitles,
+      audios: _lastVideo?.audios,
+      timeStamps: _lastVideo?.timeStamps,
+    );
+    await open(
+      updatedVideo,
+      Duration.zero,
+      episodeNumber: _lastEpisodeNumber,
+    );
   }
 
-  bool _isTorrServerStream(String url) {
-    return url.contains(':8090/stream') ||
-        url.contains(':41001/stream') ||
-        url.contains('/stream/torrent');
-  }
-
+  @override
   Future<void> setSubtitle(String subtitleUri, String language, bool isUri) =>
       videoController.player.setSubtitleTrack(
         isUri
@@ -270,9 +304,11 @@ class MediaKitPlayer extends GetxController {
               ),
       );
 
+  @override
   Future<void> resetSubtitle() =>
       videoController.player.setSubtitleTrack(SubtitleTrack.no());
 
+  @override
   Future<void> setAudio(String audioUri, String language, bool isUri) =>
       videoController.player.setAudioTrack(
         isUri
@@ -284,13 +320,11 @@ class MediaKitPlayer extends GetxController {
   void dispose() {
     super.dispose();
     player.dispose();
-    try {
-      final addon = Get.find<AddonManager>().get<LibtorrentAddon>();
-      addon.stop();
-    } catch (_) {}
-    VideoCacheManager().clearCache();
+    scheduleTorrentCleanup();
+    VideoCacheManager().clearMpvTempCache();
   }
 
+  @override
   void listenToPlayerStream() {
     videoController.player.stream.position.listen(currentTime.call);
     videoController.player.stream.duration.listen(maxTime.call);
@@ -405,6 +439,7 @@ class MediaKitPlayer extends GetxController {
     }
   }
 
+  @override
   Widget playerWidget() {
     return Video(
       filterQuality: FilterQuality.medium,
@@ -535,11 +570,4 @@ class MediaKitPlayer extends GetxController {
       waitForInitialization: waitForInitialization,
     );
   }
-}
-
-class Chapter {
-  final String title;
-  final double startTime;
-
-  Chapter({required this.title, required this.startTime});
 }

@@ -197,7 +197,10 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
 
     return MediaAdaptor(
       type: 3,
-      mediaList: data.toMedia(),
+      mediaList: data.toMedia(
+        isAnime: widget.source.itemType == ItemType.anime,
+        source: widget.source,
+      ),
       onMediaTap: (index, media) {
         widget.onChanged?.call(data.list[index]);
         Navigator.of(context).pop();

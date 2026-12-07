@@ -17,6 +17,9 @@ import 'Login.dart' as anilist_login;
 var Anilist = Get.put(AnilistController());
 
 class AnilistController extends BaseServiceData {
+  static AnilistController get instance =>
+      Get.isRegistered<AnilistController>() ? Get.find<AnilistController>() : Anilist;
+
   List<String>? genres;
   Map<bool, List<String>>? tags;
   int rateLimitReset = 0;
@@ -137,16 +140,33 @@ class AnilistController extends BaseServiceData {
     if (cachedAvatar.isNotEmpty) {
       avatar.value = cachedAvatar;
     }
+    final cachedBanner = loadData(PrefName.anilistBanner);
+    if (cachedBanner.isNotEmpty) {
+      bg.value = cachedBanner;
+    }
     final cachedId = loadData(PrefName.anilistUserId);
     if (cachedId > 0) {
       userid = cachedId;
+    }
+    final cachedEpisodes = loadData(PrefName.anilistEpisodesWatched);
+    if (cachedEpisodes >= 0) {
+      episodesWatched = cachedEpisodes;
+    }
+    final cachedChapters = loadData(PrefName.anilistChaptersRead);
+    if (cachedChapters >= 0) {
+      chapterRead = cachedChapters;
     }
     if (cachedUsername.isNotEmpty && cachedId > 0) {
       isInitialized.value = true;
     }
 
     query?.getGenresAndTags();
-    if (token.isNotEmpty && !isInitialized.value) query?.getUserData();
+    if (token.isNotEmpty &&
+        (!isInitialized.value ||
+            episodesWatched == null ||
+            bg.value.isEmpty)) {
+      query?.getUserData(force: episodesWatched == null || bg.value.isEmpty);
+    }
 
     return token.isNotEmpty;
   }
@@ -180,6 +200,9 @@ class AnilistController extends BaseServiceData {
     removeData(PrefName.anilistUsername);
     removeData(PrefName.anilistAvatar);
     removeData(PrefName.anilistUserId);
+    removeData(PrefName.anilistEpisodesWatched);
+    removeData(PrefName.anilistChaptersRead);
+    removeData(PrefName.anilistBanner);
     removeCustomData("banner_ANIME_url");
     removeCustomData("banner_MANGA_url");
     run.value = true;
@@ -258,7 +281,12 @@ class AnilistController extends BaseServiceData {
         }
 
         final jsonResponse = json.decode(response.body);
-        if (jsonResponse == null || jsonResponse.containsKey('errors')) return null;
+        if (jsonResponse == null || jsonResponse.containsKey('errors')) {
+          if (jsonResponse != null && jsonResponse.containsKey('errors')) {
+            debugPrint("AniList GraphQL Error: ${jsonResponse['errors']}");
+          }
+          return null;
+        }
 
         return TypeFactory.get<T>(jsonResponse);
       } catch (e) {
@@ -279,9 +307,8 @@ class AnilistRateLimiter {
   int minIntervalMs = 250;
   DateTime _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
   final List<Completer<void>> _waitQueue = [];
+  final List<DateTime> _requestTimestamps = [];
   bool _isProcessing = false;
-  int requestCount = 0;
-  DateTime resetTime = DateTime.now().add(const Duration(minutes: 1));
   DateTime? _cooldownUntil;
 
   Future<void> waitForSlot() async {
@@ -296,10 +323,14 @@ class AnilistRateLimiter {
   }
 
   void updateRemaining(int remaining) {
-    if (remaining < 5) {
+    if (remaining < 3) {
+      minIntervalMs = 2500;
+    } else if (remaining < 8) {
       minIntervalMs = 1500;
     } else if (remaining < 15) {
-      minIntervalMs = 600;
+      minIntervalMs = 750;
+    } else if (remaining < 30) {
+      minIntervalMs = 400;
     } else {
       minIntervalMs = 250;
     }
@@ -320,18 +351,17 @@ class AnilistRateLimiter {
       }
 
       final now = DateTime.now();
-      if (now.isAfter(resetTime)) {
-        requestCount = 0;
-        resetTime = now.add(const Duration(minutes: 1));
-      }
+      _requestTimestamps.removeWhere((t) => now.difference(t).inSeconds >= 60);
 
-      if (requestCount >= maxRequestsPerMinute) {
-        final waitDuration = resetTime.difference(now);
+      if (_requestTimestamps.length >= maxRequestsPerMinute) {
+        final oldest = _requestTimestamps.first;
+        final waitDuration = const Duration(seconds: 60) - now.difference(oldest) + const Duration(milliseconds: 100);
         if (waitDuration > Duration.zero) {
-          await Future.delayed(waitDuration + const Duration(milliseconds: 100));
+          debugPrint("AnilistRateLimiter: Sliding window limit reached, waiting ${waitDuration.inMilliseconds}ms");
+          await Future.delayed(waitDuration);
         }
-        requestCount = 0;
-        resetTime = DateTime.now().add(const Duration(minutes: 1));
+        final afterWait = DateTime.now();
+        _requestTimestamps.removeWhere((t) => afterWait.difference(t).inSeconds >= 60);
       }
 
       final elapsed = DateTime.now().difference(_lastRequestTime).inMilliseconds;
@@ -340,12 +370,16 @@ class AnilistRateLimiter {
       }
 
       _lastRequestTime = DateTime.now();
-      requestCount++;
+      _requestTimestamps.add(DateTime.now());
       final next = _waitQueue.removeAt(0);
       if (!next.isCompleted) next.complete();
     }
     _isProcessing = false;
   }
 
-  int get remainingRequests => (maxRequestsPerMinute - requestCount).clamp(0, maxRequestsPerMinute);
+  int get remainingRequests {
+    final now = DateTime.now();
+    _requestTimestamps.removeWhere((t) => now.difference(t).inSeconds >= 60);
+    return (maxRequestsPerMinute - _requestTimestamps.length).clamp(0, maxRequestsPerMinute);
+  }
 }

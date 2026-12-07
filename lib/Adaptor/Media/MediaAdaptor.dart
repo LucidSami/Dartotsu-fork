@@ -9,6 +9,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../DataClass/Media.dart';
 import '../../Functions/Function.dart';
 import '../../Screens/Detail/MediaScreen.dart';
+import '../../Services/MediaService.dart';
 import '../../Widgets/ScrollConfig.dart';
 import 'MediaExpandedViewHolder.dart';
 import 'MediaLargeViewHolder.dart';
@@ -149,7 +150,10 @@ class MediaGridState extends State<MediaAdaptor> {
 
   void _handleLongPress(Media media) {
     if (widget.mediaList == null) return;
-    context.currentService(listen: false).compactListEditor(context, media);
+    MediaService.serviceForMedia(
+      media,
+      context.currentService(listen: false),
+    ).compactListEditor(context, media);
   }
 
   EdgeInsetsDirectional _horizontalPadding(int index, int length) {

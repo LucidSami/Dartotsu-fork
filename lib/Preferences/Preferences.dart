@@ -139,6 +139,8 @@ class PrefName {
       Pref('perAnimePlayerSettings', false, PrefLocation.PLAYER);
 
   // TODO => Remoove this when you add player settings (needless to say but still)
+  static Pref<bool> useExoPlayer =
+      const Pref<bool>('useExoPlayer', true, PrefLocation.PLAYER);
   static Pref<String> mpvConfigDir =
       const Pref<String>('mpvConfigDir', '', PrefLocation.PLAYER);
   static Pref<bool> useCustomMpvConfig =
@@ -155,11 +157,18 @@ class PrefName {
       Pref('anilistAvatar', '', PrefLocation.PROTECTED);
   static const anilistUserId =
       Pref<int>('anilistUserId', -1, PrefLocation.PROTECTED);
+  static const anilistEpisodesWatched =
+      Pref<int>('anilistEpisodesWatched', -1, PrefLocation.PROTECTED);
+  static const anilistChaptersRead =
+      Pref<int>('anilistChaptersRead', -1, PrefLocation.PROTECTED);
+  static const anilistBanner =
+      Pref('anilistBanner', '', PrefLocation.PROTECTED);
 
   static const Pref<ResponseToken?> malToken =
       Pref('MalToken', null, PrefLocation.PROTECTED);
   static const malUsername = Pref('malUsername', '', PrefLocation.PROTECTED);
   static const malAvatar = Pref('malAvatar', '', PrefLocation.PROTECTED);
+  static const malBanner = Pref('malBanner', '', PrefLocation.PROTECTED);
   static const malUserId = Pref<int>('malUserId', -1, PrefLocation.PROTECTED);
   static const malEpisodesWatched =
       Pref<int>('malEpisodesWatched', -1, PrefLocation.PROTECTED);

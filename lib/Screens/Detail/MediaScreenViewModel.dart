@@ -1,24 +1,44 @@
+import 'dart:async';
 import 'package:dartotsu/Theme/LanguageSwitcher.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../DataClass/Media.dart';
+import '../../Services/MediaService.dart';
 import '../../Services/ServiceSwitcher.dart';
 
 class MediaPageViewModel extends GetxController {
   var dataLoaded = false.obs;
 
   Media? cacheMediaData;
+  Future<Media>? _inFlightDetailsRequest;
 
   Future<Media> getMediaDetails(Media media, BuildContext context, {bool force = false}) async {
-    var service = Provider.of<MediaServiceProvider>(context, listen: false)
-        .currentService;
-    if (cacheMediaData == null || force) {
-      cacheMediaData = (await service.data.query!.mediaDetails(media, force: force)) ?? media;
-      dataLoaded.value = true;
+    if (cacheMediaData != null && !force) {
+      return cacheMediaData!;
     }
-    return cacheMediaData!;
+    if (_inFlightDetailsRequest != null && !force) {
+      return _inFlightDetailsRequest!;
+    }
+
+    final completer = Completer<Media>();
+    _inFlightDetailsRequest = completer.future;
+
+    try {
+      final activeService = Provider.of<MediaServiceProvider>(context, listen: false).currentService;
+      final service = MediaService.serviceForMedia(media, activeService);
+      final result = (await service.data.query!.mediaDetails(media, force: force)) ?? media;
+      cacheMediaData = result;
+      dataLoaded.value = true;
+      completer.complete(result);
+      return result;
+    } catch (e, s) {
+      completer.completeError(e, s);
+      rethrow;
+    } finally {
+      _inFlightDetailsRequest = null;
+    }
   }
 
   List<TextSpan> buildMediaDetailsSpans(Media mediaData, BuildContext context) {

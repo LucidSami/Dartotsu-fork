@@ -163,6 +163,7 @@ Widget ScoreBadge(BuildContext context, Media mediaInfo) {
       MalScoreService().fetchMalScore(
         malId,
         isAnime: mediaInfo.anime != null,
+        isPrimary: false,
       );
     }
     return Positioned(

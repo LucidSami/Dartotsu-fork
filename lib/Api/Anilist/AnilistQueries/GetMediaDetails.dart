@@ -21,15 +21,20 @@ extension on AnilistQueries {
       var response = params["response"] as MediaResponse;
       var fetchedMedia = response.data?.media;
       var user = response.data?.page;
-      if (fetchedMedia == null) media;
-      media.source = fetchedMedia!.source?.name;
+      if (fetchedMedia == null) return media;
+      media.source = fetchedMedia.source?.name;
       media.countryOfOrigin = fetchedMedia.countryOfOrigin;
       media.format = fetchedMedia.format?.name;
+      media.nameNative = fetchedMedia.title?.native ?? media.nameNative;
+      media.isFav = fetchedMedia.isFavourite ?? media.isFav;
       media.favourites = fetchedMedia.favourites;
       media.popularity = fetchedMedia.popularity;
       media.startDate = fetchedMedia.startDate;
       media.endDate = fetchedMedia.endDate;
       media.streamingEpisodes = fetchedMedia.streamingEpisodes;
+      media.externalLinks = fetchedMedia.externalLinks;
+      media.rankings = fetchedMedia.rankings;
+      media.stats = fetchedMedia.stats;
       media.shareLink = fetchedMedia.siteUrl;
       if (fetchedMedia.genres != null) {
         media.genres = fetchedMedia.genres?.toList() ?? [];
@@ -44,8 +49,13 @@ extension on AnilistQueries {
       }
       media.synonyms = fetchedMedia.synonyms?.toList() ?? [];
       media.tags = fetchedMedia.tags
-              ?.where((i) => i.isMediaSpoiler == false)
-              .map((i) => "${i.name} : ${i.rank.toString()}%")
+              ?.where((i) => i.isMediaSpoiler != true)
+              .map((i) => "${i.name} : ${(i.rank ?? 0).toString()}%")
+              .toList() ??
+          [];
+      media.spoilerTags = fetchedMedia.tags
+              ?.where((i) => i.isMediaSpoiler == true)
+              .map((i) => "${i.name} : ${(i.rank ?? 0).toString()}%")
               .toList() ??
           [];
       media.description = fetchedMedia.description.toString();
@@ -140,9 +150,7 @@ extension on AnilistQueries {
           }
         });
       }
-      if (fetchedMedia.reviews?.nodes != null) {
-        media.review = fetchedMedia.reviews?.nodes;
-      }
+      media.review = fetchedMedia.reviews?.nodes ?? [];
       if (user?.mediaList?.isNotEmpty == true) {
         final uniqueUsers = <int>{};
         media.users = (user?.mediaList?.where((item) {
@@ -204,7 +212,43 @@ extension on AnilistQueries {
         media.anime!.episodeDuration = fetchedMedia.duration;
         media.anime!.season = fetchedMedia.season?.name;
         media.anime!.seasonYear = fetchedMedia.seasonYear;
-        if (fetchedMedia.studios?.nodes?.isNotEmpty == true) {
+        final edges = fetchedMedia.studios?.edges;
+        if (edges != null && edges.isNotEmpty) {
+          final mainEdge = edges.firstWhere(
+            (e) => e.isMain == true && e.node != null,
+            orElse: () => edges.firstWhere(
+              (e) => e.node != null,
+              orElse: () => api.StudioEdge(),
+            ),
+          );
+          final mainNode = mainEdge.node;
+          if (mainNode != null) {
+            media.anime?.mainStudio = api.Studio(
+              id: mainNode.id,
+              name: mainNode.name,
+              siteUrl: mainNode.siteUrl,
+              isAnimationStudio: mainNode.isAnimationStudio,
+              media: mainNode.media,
+            );
+          }
+          final seenStudioIds = <int>{if (mainNode != null) mainNode.id};
+          final producers = <api.Studio>[];
+          for (final edge in edges) {
+            final node = edge.node;
+            if (node != null && seenStudioIds.add(node.id)) {
+              producers.add(
+                api.Studio(
+                  id: node.id,
+                  name: node.name,
+                  siteUrl: node.siteUrl,
+                  isAnimationStudio: node.isAnimationStudio,
+                  media: node.media,
+                ),
+              );
+            }
+          }
+          media.anime?.producers = producers;
+        } else if (fetchedMedia.studios?.nodes?.isNotEmpty == true) {
           final firstStudio = fetchedMedia.studios!.nodes![0];
           media.anime?.mainStudio = api.Studio(
             id: firstStudio.id,
@@ -280,6 +324,12 @@ extension on AnilistQueries {
 String _queryMedia(Media media) => '''{
   Media(id:${media.id}) {
     id
+    title {
+      romaji
+      english
+      native
+      userPreferred
+    }
     favourites
     popularity
     episodes
@@ -361,11 +411,35 @@ String _queryMedia(Media media) => '''{
       day
     }
     genres
-    studios(isMain: true) {
-      nodes {
-        id
-        name
-        siteUrl
+    studios {
+      edges {
+        isMain
+        node {
+          id
+          name
+          siteUrl
+          isAnimationStudio
+        }
+      }
+    }
+    rankings {
+      id
+      rank
+      type
+      format
+      year
+      season
+      allTime
+      context
+    }
+    stats {
+      scoreDistribution {
+        score
+        amount
+      }
+      statusDistribution {
+        status
+        amount
       }
     }
     description
@@ -500,6 +574,10 @@ String _queryMedia(Media media) => '''{
     externalLinks {
       url
       site
+      type
+      color
+      icon
+      language
     }
   }
   Page(page: 1) {

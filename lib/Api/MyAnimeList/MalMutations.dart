@@ -32,7 +32,7 @@ class MalMutations extends Mutations {
     }
 
     final progress = episodeNumber.toDouble().toInt();
-    final isAnime = media.anime != null || (media.format != 'manga' && media.format != 'novel');
+    final isAnime = _isMediaAnime(media);
 
     final bool isCompleted;
     final String status;
@@ -116,7 +116,7 @@ class MalMutations extends Mutations {
     final malId = media.idMAL ?? (media.mal ? media.id : null);
     if (malId == null || malId <= 0) return;
 
-    final isAnime = media.anime != null || (media.format != 'manga' && media.format != 'novel');
+    final isAnime = _isMediaAnime(media);
     final url = isAnime
         ? "https://api.myanimelist.net/v2/anime/$malId/my_list_status"
         : "https://api.myanimelist.net/v2/manga/$malId/my_list_status";
@@ -256,5 +256,15 @@ class MalMutations extends Mutations {
       return isAnime ? 'plan_to_watch' : 'plan_to_read';
     }
     return isAnime ? 'watching' : 'reading';
+  }
+
+  bool _isMediaAnime(Media media) {
+    if (media.anime != null) return true;
+    if (media.manga != null) return false;
+    final fmt = media.format?.toLowerCase();
+    if (fmt == 'manga' || fmt == 'novel' || fmt == 'one_shot') return false;
+    final typeMal = media.typeMAL?.toLowerCase();
+    if (typeMal == 'manga' || typeMal == 'novel' || typeMal == 'manhwa' || typeMal == 'manhua') return false;
+    return true;
   }
 }

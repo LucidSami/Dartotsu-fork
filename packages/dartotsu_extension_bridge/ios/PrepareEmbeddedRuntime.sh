@@ -68,9 +68,13 @@ download_verified() {
   mv "${temporary}" "${destination}"
 }
 
-# The shim JAR may be staged by hand; only fetch it when it isn't there.
+# The shim JAR may be staged by hand; download without pinning a stale hash since `latest` is a rolling tag.
 if [ ! -f "${RUNTIME_DIR}/embedded-bridge.jar" ] && [ ! -f "${BRIDGE_JAR}" ]; then
-  download_verified "${BRIDGE_JAR_URL}" "${BRIDGE_JAR}" "${BRIDGE_JAR_SHA256}"
+  temporary="${BRIDGE_JAR}.download"
+  rm -f "${temporary}"
+  /usr/bin/curl --fail --location --retry 3 --output "${temporary}" "${BRIDGE_JAR_URL}"
+  test -s "${temporary}"
+  mv "${temporary}" "${BRIDGE_JAR}"
 fi
 download_verified "${OPENJDK_URL}" "${OPENJDK_ZIP}" "${OPENJDK_SHA256}"
 download_verified "${JAVA_BUNDLE_URL}" "${JAVA_BUNDLE_ZIP}" "${JAVA_BUNDLE_SHA256}"

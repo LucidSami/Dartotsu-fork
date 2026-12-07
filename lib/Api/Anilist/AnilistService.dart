@@ -31,17 +31,23 @@ class AnilistService extends MediaService {
   @override
   BaseServiceData get data => Anilist;
 
-  @override
-  BaseAnimeScreen get animeScreen =>
-      Get.put(AnilistAnimeScreen(Anilist), tag: "AnilistAnimeScreen");
+  late final BaseAnimeScreen _animeScreen =
+      Get.put(AnilistAnimeScreen(Anilist), tag: "AnilistAnimeScreen", permanent: true);
 
   @override
-  BaseHomeScreen get homeScreen =>
-      Get.put(AnilistHomeScreen(Anilist), tag: "AnilistHomeScreen");
+  BaseAnimeScreen get animeScreen => _animeScreen;
+
+  late final BaseHomeScreen _homeScreen =
+      Get.put(AnilistHomeScreen(Anilist), tag: "AnilistHomeScreen", permanent: true);
 
   @override
-  BaseMangaScreen get mangaScreen =>
-      Get.put(AnilistMangaScreen(Anilist), tag: "AnilistMangaScreen");
+  BaseHomeScreen get homeScreen => _homeScreen;
+
+  late final BaseMangaScreen _mangaScreen =
+      Get.put(AnilistMangaScreen(Anilist), tag: "AnilistMangaScreen", permanent: true);
+
+  @override
+  BaseMangaScreen get mangaScreen => _mangaScreen;
 
   @override
   BaseLoginScreen get loginScreen =>

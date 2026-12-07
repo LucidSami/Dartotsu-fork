@@ -71,7 +71,7 @@ extension on MalQueries {
         List<int> continueList = List<int>.from(
           loadCustomData<List<int>>("continueAnimeList") ?? [],
         );
-        if (continueList.isNotEmpty) {
+        if (!force && continueList.isNotEmpty) {
           Map<int, Media> watchingMap = {for (var m in watchingList) m.id: m};
           List<Media> sortedWatching = [];
           for (var id in continueList.reversed) {
@@ -105,7 +105,7 @@ extension on MalQueries {
         List<int> continueList = List<int>.from(
           loadCustomData<List<int>>("continueMangaList") ?? [],
         );
-        if (continueList.isNotEmpty) {
+        if (!force && continueList.isNotEmpty) {
           Map<int, Media> readingMap = {for (var m in readingList) m.id: m};
           List<Media> sortedReading = [];
           for (var id in continueList.reversed) {
@@ -151,10 +151,12 @@ extension on MalQueries {
       for (var list in returnMap.values) {
         for (var media in list) {
           media.cameFromHome = true;
-          final recent = TrackSyncManager.instance.getRecentProgress(media.id) ??
-              (media.idMAL != null ? TrackSyncManager.instance.getRecentProgress(media.idMAL!) : null);
-          if (recent != null && (media.userProgress == null || recent > media.userProgress!)) {
-            media.userProgress = recent;
+          if (!force) {
+            final recent = TrackSyncManager.instance.getRecentProgress(media.id) ??
+                (media.idMAL != null ? TrackSyncManager.instance.getRecentProgress(media.idMAL!) : null);
+            if (recent != null && (media.userProgress == null || recent > media.userProgress!)) {
+              media.userProgress = recent;
+            }
           }
         }
       }

@@ -38,6 +38,7 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
     private lateinit var aniyomiChannel: MethodChannel
     private lateinit var cloudStreamChannel: MethodChannel
     private lateinit var videoStreamEventChannel: EventChannel
+    private lateinit var aniyomiVideoStreamEventChannel: EventChannel
     private lateinit var loggingChannel: MethodChannel
     private lateinit var legacyLoggerChannel: MethodChannel
     private lateinit var legacyNetworkChannel: MethodChannel
@@ -48,9 +49,12 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
     private var runtimeBridge: Any? = null
     private var bridgeClass: Class<*>? = null
     private var videoStreamJob: kotlinx.coroutines.Job? = null
+    private var aniyomiVideoStreamJob: kotlinx.coroutines.Job? = null
     
     private var currentVideoStreamToken: String? = null
     private var currentVideoStreamUrl: String? = null
+    private var currentAniyomiVideoStreamToken: String? = null
+    private var currentAniyomiVideoStreamUrl: String? = null
     private var isDevLoad: Boolean = false
     private var pluginBinding: FlutterPlugin.FlutterPluginBinding? = null
     private var loadedApkLength: Long = 0L
@@ -96,6 +100,29 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             }
         })
 
+        aniyomiVideoStreamEventChannel = EventChannel(binding.binaryMessenger, "aniyomiExtensionBridge/videoStream")
+        aniyomiVideoStreamEventChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: MethodEventSink?) {
+                val args = arguments as? Map<*, *> ?: return
+                val sourceId = args["sourceId"] as? String ?: return
+                val epMap = toMapArg(args["episode"]).toMutableMap()
+                if (epMap.isEmpty()) {
+                    epMap["url"] = args["url"] ?: ""
+                    epMap["name"] = args["name"] ?: ""
+                }
+                val sessionToken = (args["parameters"] as? Map<*, *>)?.get("token") as? String
+                val params = (args["parameters"] as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
+                if (args.containsKey("token")) {
+                    params["token"] = args["token"]
+                }
+                handleAniyomiVideoStream(sourceId, epMap, params, events, sessionToken)
+            }
+            override fun onCancel(arguments: Any?) {
+                aniyomiVideoStreamJob?.cancel()
+                aniyomiVideoStreamJob = null
+            }
+        })
+
         loggingChannel = MethodChannel(binding.binaryMessenger, "anymexLogger")
         loggingChannel.setMethodCallHandler { call, result ->
             if (call.method == "ready") {
@@ -125,7 +152,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         legacyLoggerChannel.setMethodCallHandler(null)
         legacyNetworkChannel.setMethodCallHandler(null)
         videoStreamEventChannel.setStreamHandler(null)
+        aniyomiVideoStreamEventChannel.setStreamHandler(null)
         videoStreamJob?.cancel()
+        aniyomiVideoStreamJob?.cancel()
         scope.cancel()
     }
 
@@ -266,6 +295,7 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         return runtimeBridge != null
     }
 
+    @Synchronized
     private fun loadAnymeXRuntimeHost(apkPath: String, settingsMap: Map<String, Any?>? = null): Boolean {
         Log.i(TAG, "loadAnymeXRuntimeHost called with: $apkPath")
         val ctx = context ?: run {
@@ -342,6 +372,12 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 cacheApk.setReadOnly()
             }
 
+            ctx.cacheDir.listFiles()?.forEach { child ->
+                if (child.name.startsWith("anymex_dex_") || child.name.startsWith("anymex_libs_")) {
+                    try { child.deleteRecursively() } catch (_: Throwable) {}
+                }
+            }
+
             val optimizedDir = File(ctx.cacheDir, "anymex_dex_${System.currentTimeMillis()}")
             optimizedDir.mkdirs()
 
@@ -350,7 +386,13 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
 
             try {
                 java.util.zip.ZipFile(cacheApk).use { zip ->
-                    val abisList = android.os.Build.SUPPORTED_ABIS
+                    val abisList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && android.os.Process.is64Bit()) {
+                        android.os.Build.SUPPORTED_64_BIT_ABIS.ifEmpty { android.os.Build.SUPPORTED_ABIS }
+                    } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                        android.os.Build.SUPPORTED_32_BIT_ABIS.ifEmpty { android.os.Build.SUPPORTED_ABIS }
+                    } else {
+                        android.os.Build.SUPPORTED_ABIS
+                    }
                     var selectedAbi: String? = null
                     
                     for (abi in abisList) {
@@ -384,6 +426,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                                         input.copyTo(output)
                                     }
                                 }
+                                outFile.setReadable(true, false)
+                                outFile.setExecutable(true, false)
+                                outFile.setWritable(false)
                             }
                         }
                     }
@@ -424,6 +469,7 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 Log.e(TAG, "Failed to initialize RuntimeBridge: ${e.message}")
             }
 
+            loadedApkLength = originalApk.length()
             true
         } catch (e: Throwable) {
             Log.e(TAG, "Failed to load Runtime Host APK: ${e.message}")
@@ -520,6 +566,63 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                     result.error("UA_ERROR", e.message, null)
                 }
             }
+            "setDns" -> {
+                val mode = call.argument<String>("mode")
+                val url = call.argument<String>("url")
+                val ip = call.argument<String>("ip")
+                try {
+                    call("setDns", mode, url, ip)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("DNS_ERROR", e.message, null)
+                }
+            }
+            "clearCookies" -> {
+                val url = call.argument<String>("url")
+                try {
+                    val mgr = android.webkit.CookieManager.getInstance()
+                    if (url.isNullOrBlank()) {
+                        mgr.removeAllCookies(null)
+                        mgr.flush()
+                    } else {
+                        val host = android.net.Uri.parse(url).host ?: url
+                        val hostUrl = if (url.startsWith("http")) url else "https://$host"
+                        listOf(hostUrl, "https://$host", "https://www.$host").forEach { targetUrl ->
+                            val cookies = mgr.getCookie(targetUrl)
+                            if (!cookies.isNullOrEmpty()) {
+                                cookies.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { cookie ->
+                                    val name = cookie.substringBefore("=").trim()
+                                    if (name.isNotEmpty()) {
+                                        mgr.setCookie(targetUrl, "$name=; Max-Age=0; path=/")
+                                        mgr.setCookie(targetUrl, "$name=; Max-Age=0; path=/; domain=.$host")
+                                        mgr.setCookie(targetUrl, "$name=; Max-Age=0; path=/; domain=$host")
+                                    }
+                                }
+                            }
+                        }
+                        mgr.flush()
+                        System.clearProperty("anymex.ua.$host")
+                        if (host.startsWith("www.")) {
+                            System.clearProperty("anymex.ua.${host.removePrefix("www.")}")
+                        }
+                    }
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("COOKIE_ERROR", e.message, null)
+                }
+            }
+            "clearCache" -> {
+                try {
+                    val ctx = effectiveContext() ?: context
+                    if (ctx != null) {
+                        File(ctx.externalCacheDir ?: ctx.cacheDir, "network_cache").deleteRecursively()
+                        File(ctx.cacheDir, "manga_pages_cache").deleteRecursively()
+                    }
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("CACHE_ERROR", e.message, null)
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -552,7 +655,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                         val isAnime = (call.argument<Boolean>("isAnime")
                             ?: (call.arguments as? Map<*, *>)?.get("isAnime") as? Boolean) ?: true
                         if (apkPath.isNullOrBlank()) {
-                            result.error("INVALID_ARG", "apkPath is required", null)
+                            withContext(Dispatchers.Main) {
+                                result.error("INVALID_ARG", "apkPath is required", null)
+                            }
                             return@launch
                         }
                         val success = installSourceInternal(ctx, apkPath, isAnime)
@@ -565,7 +670,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                         val isAnime = (call.argument<Boolean>("isAnime")
                             ?: (call.arguments as? Map<*, *>)?.get("isAnime") as? Boolean) ?: true
                         if (packageName.isNullOrBlank()) {
-                            result.error("INVALID_ARG", "packageName is required", null)
+                            withContext(Dispatchers.Main) {
+                                result.error("INVALID_ARG", "packageName is required", null)
+                            }
                             return@launch
                         }
                         val success = uninstallSourceInternal(ctx, packageName, isAnime)
@@ -615,21 +722,11 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                             mediaMap["url"] = args["url"] ?: ""
                         }
 
-                        try {
-                            call("aniyomiGetDetail", ctx,
-                                args["sourceId"] as String,
-                                args["isAnime"] as Boolean,
-                                mediaMap,
-                                args["parameters"] as? Map<String, Any?>)
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "aniyomiGetDetail error: ${e.message}", e)
-                            mapOf(
-                                "title" to (mediaMap["title"] ?: ""),
-                                "url" to (mediaMap["url"] ?: ""),
-                                "cover" to (mediaMap["cover"] ?: mediaMap["thumbnail_url"]),
-                                "episodes" to emptyList<Any>()
-                            )
-                        }
+                        call("aniyomiGetDetail", ctx,
+                            args["sourceId"] as String,
+                            args["isAnime"] as Boolean,
+                            mediaMap,
+                            args["parameters"] as? Map<String, Any?>)
                     }
                     "getVideoList" -> {
                         val args = call.arguments as Map<*, *>
@@ -678,11 +775,12 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                     }
                     "saveSourcePreference" -> {
                         val args = call.arguments as Map<*, *>
+                        val unwrapped = unwrapPreferenceValue(args["value"])
                         call("aniyomiSavePreference", ctx,
                             args["sourceId"] as String,
                             args["key"] as String,
                             args["action"] as? String,
-                            args["value"])
+                            unwrapped)
                     }
                     else -> { withContext(Dispatchers.Main) { result.notImplemented() }; return@launch }
                 }
@@ -827,6 +925,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             val active = java.util.concurrent.atomic.AtomicBoolean(true)
             val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
             try {
+                if (!ensureBridgeLoaded()) {
+                    throw IllegalStateException("Runtime Host not loaded")
+                }
                 val cls = bridgeClass ?: throw IllegalStateException("Runtime Host not loaded")
                 val loader = cls.classLoader ?: throw IllegalStateException("No Host ClassLoader")
                 val function1Class = loader.loadClass("kotlin.jvm.functions.Function1")
@@ -889,6 +990,106 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                         events?.endOfStream()
                     }
                 }, methodName = "videoStream", e = e)
+                withContext(Dispatchers.Main) { events?.endOfStream() }
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun handleAniyomiVideoStream(
+        sourceId: String,
+        episode: Map<String, Any?>,
+        parameters: Map<String, Any?>?,
+        events: MethodEventSink?,
+        sessionToken: String?
+    ) {
+        val ctx = effectiveContext() ?: run {
+            events?.error("NO_CTX", "No context available", null)
+            events?.endOfStream()
+            return
+        }
+
+        val url = episode["url"] as? String ?: ""
+        if (aniyomiVideoStreamJob?.isActive == true &&
+            currentAniyomiVideoStreamToken == sessionToken &&
+            currentAniyomiVideoStreamUrl == url
+        ) {
+            Log.d(TAG, "Redundant aniyomi stream request for token $sessionToken, ignoring.")
+            return
+        }
+
+        aniyomiVideoStreamJob?.cancel()
+        aniyomiVideoStreamJob = scope.launch {
+            currentAniyomiVideoStreamToken = sessionToken
+            currentAniyomiVideoStreamUrl = url
+            val active = java.util.concurrent.atomic.AtomicBoolean(true)
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            try {
+                if (!ensureBridgeLoaded()) {
+                    throw IllegalStateException("Runtime Host not loaded")
+                }
+                val cls = bridgeClass ?: throw IllegalStateException("Runtime Host not loaded")
+                val loader = cls.classLoader ?: throw IllegalStateException("No Host ClassLoader")
+                val function1Class = loader.loadClass("kotlin.jvm.functions.Function1")
+                val unitClass = loader.loadClass("kotlin.Unit")
+                val unitInstance = unitClass.getField("INSTANCE").get(null)
+
+                val pendingVideos = java.util.concurrent.ConcurrentLinkedQueue<Any?>()
+                val flushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+                val flushRunnable = object : Runnable {
+                    override fun run() {
+                        flushScheduled.set(false)
+                        if (!active.get()) return
+                        while (pendingVideos.isNotEmpty()) {
+                            val item = pendingVideos.poll() ?: break
+                            try { events?.success(item) } catch (_: Exception) {}
+                        }
+                    }
+                }
+
+                val proxyCallback = Proxy.newProxyInstance(
+                    loader,
+                    arrayOf(function1Class),
+                    object : InvocationHandler {
+                        override fun invoke(proxy: Any?, method: Method?, args: Array<out Any?>?): Any? {
+                            if (method?.name == "invoke" && active.get()) {
+                                val video = args?.get(0)
+                                pendingVideos.add(video)
+                                if (flushScheduled.compareAndSet(false, true)) {
+                                    mainHandler.post(flushRunnable)
+                                }
+                                return unitInstance
+                            }
+                            return null
+                        }
+                    }
+                )
+
+                call("aniyomiGetVideoListStream", ctx, sourceId, episode, proxyCallback, parameters)
+
+                active.set(false)
+                mainHandler.post {
+                    while (pendingVideos.isNotEmpty()) {
+                        val item = pendingVideos.poll() ?: break
+                        try { events?.success(item) } catch (_: Exception) {}
+                    }
+                    events?.endOfStream()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                active.set(false)
+                throw e
+            } catch (e: Throwable) {
+                active.set(false)
+                sendError(result = object : MethodResult {
+                    override fun success(res: Any?) {}
+                    override fun error(code: String, msg: String?, details: Any?) {
+                        events?.error(code, msg, details)
+                    }
+                    override fun notImplemented() {
+                        events?.endOfStream()
+                    }
+                }, methodName = "aniyomiVideoStream", e = e)
                 withContext(Dispatchers.Main) { events?.endOfStream() }
             }
         }
@@ -1014,7 +1215,10 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 }
             }
 
-            if (dstFile.exists()) dstFile.delete()
+            if (dstFile.exists()) {
+                dstFile.setWritable(true, false)
+                dstFile.delete()
+            }
 
             if (tmpFile.renameTo(dstFile)) {
                 try {
@@ -1038,6 +1242,7 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             val privateDir = File(context.filesDir, dirName)
             val apkFile = File(privateDir, "$packageName.apk")
             if (apkFile.exists()) {
+                apkFile.setWritable(true, false)
                 apkFile.delete()
             }
             val iconFile = File(context.cacheDir, "${packageName}_icon.png")
@@ -1052,6 +1257,26 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         }
     }
 
+    private fun unwrapPreferenceValue(raw: Any?): Any? {
+        if (raw is String) {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                try {
+                    val obj = org.json.JSONObject(trimmed)
+                    if (obj.has("value")) {
+                        val v = obj.opt("value")
+                        return when (v) {
+                            null, org.json.JSONObject.NULL -> null
+                            is org.json.JSONArray -> (0 until v.length()).map { i -> v.optString(i) }
+                            else -> v
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+        return raw
+    }
+
     private class ChildFirstClassLoader(
         dexPath: String,
         optimizedDirectory: String?,
@@ -1063,7 +1288,17 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
 
         private fun shouldDelegateToParent(name: String?): Boolean {
             if (name == null) return false
-            return name.startsWith("androidx.")
+            return name.startsWith("androidx.") ||
+                name.startsWith("android.") ||
+                name.startsWith("java.") ||
+                name.startsWith("javax.") ||
+                name.startsWith("kotlin.") ||
+                name.startsWith("kotlinx.") ||
+                name.startsWith("dalvik.") ||
+                name.startsWith("io.flutter.") ||
+                name.startsWith("org.json.") ||
+                name.startsWith("org.xml.") ||
+                name.startsWith("org.w3c.")
         }
 
         override fun loadClass(name: String?, resolve: Boolean): Class<*> {

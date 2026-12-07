@@ -6,6 +6,7 @@ import '../../../../../Api/Anilist/AnilistQueries.dart';
 import '../../../../../Api/Anilist/Data/others.dart';
 import '../../../../../DataClass/Media.dart';
 import '../../../../../Functions/Function.dart';
+import '../../../../../Services/ApiCacheManager.dart';
 import '../../../../../Widgets/CachedNetworkImage.dart';
 import '../ReviewDetailScreen.dart';
 import '../ReviewsScreen.dart';
@@ -23,22 +24,75 @@ class _ReviewsWidgetState extends State<ReviewsWidget> {
   List<Review>? _reviews;
   bool _isLoading = false;
 
+  int? _getEffectiveAnilistId() {
+    if (widget.mediaData.idAnilist != null && widget.mediaData.idAnilist! > 0) {
+      return widget.mediaData.idAnilist;
+    }
+    if (!widget.mediaData.mal && widget.mediaData.id > 0) {
+      return widget.mediaData.id;
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (widget.mediaData.review != null && widget.mediaData.review!.isNotEmpty) {
+    final anilistId = _getEffectiveAnilistId();
+
+    if (widget.mediaData.review != null) {
       _reviews = widget.mediaData.review;
-    } else {
-      _loadInitialReviews();
+      if (widget.mediaData.review!.isNotEmpty &&
+          anilistId != null &&
+          anilistId > 0) {
+        try {
+          ApiCacheManager.instance.set(
+            'anilist_reviews_$anilistId',
+            widget.mediaData.review!.map((r) => r.toJson()).toList(),
+            ttl: const Duration(hours: 6),
+          );
+        } catch (_) {}
+      }
+    } else if (anilistId != null && anilistId > 0) {
+      final cached = ApiCacheManager.instance.get<List<dynamic>>('anilist_reviews_$anilistId');
+      if (cached != null && cached.isNotEmpty) {
+        try {
+          _reviews = cached.map((item) => Review.fromJson(item as Map<String, dynamic>)).toList();
+        } catch (_) {}
+      }
+      if (_reviews == null || _reviews!.isEmpty) {
+        _loadInitialReviews();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(ReviewsWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mediaData.review != null &&
+        (_reviews == null ||
+            (_reviews!.isEmpty && widget.mediaData.review!.isNotEmpty))) {
+      setState(() {
+        _reviews = widget.mediaData.review;
+        _isLoading = false;
+      });
+      final anilistId = _getEffectiveAnilistId();
+      if (widget.mediaData.review!.isNotEmpty &&
+          anilistId != null &&
+          anilistId > 0) {
+        try {
+          ApiCacheManager.instance.set(
+            'anilist_reviews_$anilistId',
+            widget.mediaData.review!.map((r) => r.toJson()).toList(),
+            ttl: const Duration(hours: 6),
+          );
+        } catch (_) {}
+      }
     }
   }
 
   Future<void> _loadInitialReviews() async {
-    final mediaId = widget.mediaData.idAnilist ??
-        (widget.mediaData.mal == true ? widget.mediaData.idMAL : null) ??
-        widget.mediaData.id;
-
-    if (mediaId == 0) return;
+    final mediaId = _getEffectiveAnilistId();
+    if (mediaId == null || mediaId <= 0) return;
 
     setState(() => _isLoading = true);
     try {
@@ -49,6 +103,13 @@ class _ReviewsWidgetState extends State<ReviewsWidget> {
           _reviews = res.reviews;
           _isLoading = false;
         });
+        try {
+          ApiCacheManager.instance.set(
+            'anilist_reviews_$mediaId',
+            res.reviews.map((r) => r.toJson()).toList(),
+            ttl: const Duration(hours: 6),
+          );
+        } catch (_) {}
       } else if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -58,9 +119,8 @@ class _ReviewsWidgetState extends State<ReviewsWidget> {
   }
 
   void _openAllReviews() {
-    final mediaId = widget.mediaData.idAnilist ??
-        (widget.mediaData.mal == true ? widget.mediaData.idMAL : null) ??
-        widget.mediaData.id;
+    final mediaId = _getEffectiveAnilistId();
+    if (mediaId == null || mediaId <= 0) return;
 
     navigateToPage(
       context,

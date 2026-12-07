@@ -41,7 +41,7 @@ extension on AnilistQueries {
       List<Media> removedMedia = [];
       final homeLayoutMap = loadData(PrefName.anilistHomeLayout);
 
-      var response = await executeQuery<UserListResponse>(_queryHomeList());
+      var response = await executeQuery<UserListResponse>(_queryHomeList(), force: force);
       if (response == null || response.data == null) {
         debugPrint("AniList home query failed or returned null response. Checking fallback cache.");
         final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_home_page');
@@ -87,7 +87,7 @@ extension on AnilistQueries {
             }
           }
 
-          if (continueList.isNotEmpty) {
+          if (!force && continueList.isNotEmpty) {
             returnArray.addAll(continueList.reversed
                 .where((id) => subMap.containsKey(id))
                 .map((id) => subMap[id]!));
@@ -193,11 +193,11 @@ extension on AnilistQueries {
       }
 
       List<api.MediaList> getMediaList(List<api.MediaListGroup>? lists) {
-        return (lists?.expand((x) => x.entries ?? []) ?? [])
+        final entries = (lists?.expand((x) => x.entries ?? []) ?? [])
             .cast<api.MediaList>()
-            .toList()
-            .reversed
             .toList();
+        entries.sort((a, b) => (b.updatedAt ?? 0).compareTo(a.updatedAt ?? 0));
+        return entries;
       }
 
       Future<void> processRecommended(
@@ -300,10 +300,12 @@ extension on AnilistQueries {
       for (var list in returnMap.values) {
         for (var media in list) {
           media.cameFromHome = true;
-          final recent = TrackSyncManager.instance.getRecentProgress(media.id) ??
-              (media.idMAL != null ? TrackSyncManager.instance.getRecentProgress(media.idMAL!) : null);
-          if (recent != null && (media.userProgress == null || recent > media.userProgress!)) {
-            media.userProgress = recent;
+          if (!force) {
+            final recent = TrackSyncManager.instance.getRecentProgress(media.id) ??
+                (media.idMAL != null ? TrackSyncManager.instance.getRecentProgress(media.idMAL!) : null);
+            if (recent != null && (media.userProgress == null || recent > media.userProgress!)) {
+              media.userProgress = recent;
+            }
           }
         }
       }
@@ -460,7 +462,7 @@ String _recommendationPlannedQuery(String type) => '''
 ''';
 
 String _continueMediaQuery(String type, String status) => '''
-  MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status, sort: UPDATED_TIME) { 
+  MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status, sort: UPDATED_TIME_DESC) { 
     lists { 
       entries { 
         id

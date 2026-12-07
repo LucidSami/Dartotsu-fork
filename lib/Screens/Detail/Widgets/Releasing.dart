@@ -8,11 +8,25 @@ import 'Countdown.dart';
 
 List<Widget> releasingIn(Media mediaData, BuildContext context) {
   var theme = Provider.of<ThemeNotifier>(context);
-  var show = (mediaData.anime?.nextAiringEpisode != null &&
-      mediaData.anime?.nextAiringEpisodeTime != null &&
-      (mediaData.anime!.nextAiringEpisodeTime! -
-              DateTime.now().millisecondsSinceEpoch / 1000) <=
-          86400 * 28);
+  final nowSec = DateTime.now().millisecondsSinceEpoch / 1000;
+  final rawTime = mediaData.anime?.nextAiringEpisodeTime;
+  final targetSec = rawTime != null
+      ? (rawTime > 10000000000 ? (rawTime / 1000) : rawTime.toDouble())
+      : null;
+  final bool isUpcoming = targetSec != null && (targetSec - nowSec) > 0;
+  final bool withinRange = targetSec != null && (targetSec - nowSec) <= 86400 * 28;
+  final bool isManga = mediaData.manga != null ||
+      mediaData.format?.toUpperCase() == 'MANGA' ||
+      mediaData.format?.toUpperCase() == 'NOVEL' ||
+      mediaData.format?.toUpperCase() == 'ONE_SHOT';
+  final bool isFinished = mediaData.status?.toUpperCase() == 'FINISHED' ||
+      mediaData.status?.toUpperCase() == 'CANCELLED';
+
+  final bool show = !isManga &&
+      !isFinished &&
+      mediaData.anime?.nextAiringEpisode != null &&
+      isUpcoming &&
+      withinRange;
   return [
     if (show) ...[
       Row(

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dartotsu/Functions/Function.dart';
 import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
 import 'package:dartotsu/Preferences/PrefManager.dart';
@@ -207,11 +210,94 @@ class EpisodeAdaptorState extends State<EpisodeAdaptor> {
 
 final Map<String, List<Video>> _videoCache = {};
 
+int _extractResolutionScore(Video v) {
+  final haystack = '${v.quality} ${v.title ?? ''}'.toLowerCase();
+  if (haystack.contains('2160') || haystack.contains('4k')) return 2160;
+  if (haystack.contains('1440') || haystack.contains('2k')) return 1440;
+  if (haystack.contains('1080')) return 1080;
+  if (haystack.contains('720')) return 720;
+  if (haystack.contains('480')) return 480;
+  if (haystack.contains('360')) return 360;
+  return 0;
+}
+
+Future<List<Video>> _collectVideosForEpisode(
+  Source source,
+  DEpisode episode, {
+  Duration timeout = const Duration(seconds: 60),
+}) async {
+  // Prefer streaming video resolution on CloudStream and Aniyomi on Android
+  // (collects hosters incrementally instead of blocking until the slowest server).
+  final supportsStream =
+      Platform.isAndroid &&
+      (source.methods is CloudStreamSourceMethods ||
+          source.methods is AniyomiSourceMethods);
+
+  if (supportsStream) {
+    final streamed = <Video>[];
+    final completer = Completer<void>();
+    Timer? overallTimer;
+    Timer? idleTimer;
+    StreamSubscription<List<Video>>? sub;
+
+    void finish() {
+      overallTimer?.cancel();
+      idleTimer?.cancel();
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    overallTimer = Timer(timeout < const Duration(seconds: 35)
+        ? timeout
+        : const Duration(seconds: 35), finish);
+
+    try {
+      sub = source.methods.getVideoListStream(episode).listen(
+        (batch) {
+          for (final v in batch) {
+            final u = v.url.trim();
+            if (u.isNotEmpty && u.toLowerCase() != 'null') {
+              streamed.add(v);
+            }
+          }
+          if (streamed.isNotEmpty) {
+            idleTimer?.cancel();
+            idleTimer = Timer(const Duration(seconds: 8), finish);
+          }
+        },
+        onError: (Object _) => finish(),
+        onDone: finish,
+        cancelOnError: false,
+      );
+
+      await completer.future;
+    } catch (_) {
+    } finally {
+      overallTimer.cancel();
+      idleTimer?.cancel();
+      try {
+        await sub?.cancel();
+      } catch (_) {}
+    }
+
+    if (streamed.isNotEmpty) {
+      return streamed;
+    }
+  }
+
+  return source.methods.getVideoList(episode).timeout(
+        timeout,
+        onTimeout: () => <Video>[],
+      );
+}
+
 Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async {
   if (episode.servers != null && episode.servers!.isNotEmpty) {
     return episode.servers!;
   }
-  final cacheKey = "${source.id ?? source.name}-${episode.url ?? episode.episodeNumber}";
+  final cacheKey =
+      "${source.id ?? source.name}-${episode.url ?? episode.episodeNumber}";
   if (_videoCache.containsKey(cacheKey) && _videoCache[cacheKey]!.isNotEmpty) {
     episode.servers = _videoCache[cacheKey];
     return _videoCache[cacheKey]!;
@@ -222,20 +308,21 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
 
   void addVideos(List<Video> list) {
     for (final v in list) {
-      if (v.url.trim().isEmpty) continue;
-      final key = "${v.url}|${v.title ?? v.quality}";
-      if (!seen.contains(key)) {
-        seen.add(key);
+      final cleanUrl = v.url.trim();
+      if (cleanUrl.isEmpty || cleanUrl.toLowerCase() == 'null') continue;
+      final key = "$cleanUrl|${v.title ?? v.quality}";
+      if (seen.add(key)) {
         combinedVideos.add(v);
       }
     }
   }
 
-  // Primary episode fetch with generous 60s timeout for JS scrapers and crypto decoders
+  // Primary episode fetch with generous timeout for JS scrapers and hosters
   try {
-    final primaryResults = await source.methods.getVideoList(episode).timeout(
-      const Duration(seconds: 60),
-      onTimeout: () => <Video>[],
+    final primaryResults = await _collectVideosForEpisode(
+      source,
+      episode,
+      timeout: const Duration(seconds: 60),
     );
     addVideos(primaryResults);
   } catch (e) {
@@ -247,18 +334,23 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
   if (siblings != null && siblings.isNotEmpty) {
     for (final sib in siblings) {
       try {
-        final sibResults = await source.methods.getVideoList(sib).timeout(
-          const Duration(seconds: 30),
-          onTimeout: () => <Video>[],
+        final sibResults = await _collectVideosForEpisode(
+          source,
+          sib,
+          timeout: const Duration(seconds: 30),
         );
         addVideos(sibResults);
       } catch (e) {
-        debugPrint("Error fetching sibling videos for episode ${sib.episodeNumber}: $e");
+        debugPrint(
+            "Error fetching sibling videos for episode ${sib.episodeNumber}: $e");
       }
     }
   }
 
   if (combinedVideos.isNotEmpty) {
+    combinedVideos.sort(
+      (a, b) => _extractResolutionScore(b).compareTo(_extractResolutionScore(a)),
+    );
     _videoCache[cacheKey] = combinedVideos;
     episode.servers = combinedVideos;
   }
@@ -558,17 +650,19 @@ Widget _buildSourceList(
   final lastSourceKey = "${mediaData.id}-${source.name}-lastSource";
 
   final allSubtitles = <Track>[];
-  final seenLabels = <String>{};
+  final seenFiles = <String>{};
 
   for (final video in videos) {
     if (video.subtitles != null && video.subtitles!.isNotEmpty) {
       for (final sub in video.subtitles!) {
-        if (sub.label != null && !seenLabels.contains(sub.label)) {
-          seenLabels.add(sub.label!);
+        final file = sub.file?.trim();
+        if (file != null && file.isNotEmpty && seenFiles.add(file)) {
           allSubtitles.add(
             Track(
-              label: "${sub.label} (from external)",
-              file: sub.file,
+              label: (sub.label?.trim().isNotEmpty == true)
+                  ? sub.label!.trim()
+                  : 'Subtitle',
+              file: file,
             ),
           );
         }
@@ -577,9 +671,18 @@ Widget _buildSourceList(
   }
 
   for (var video in videos) {
-    if (video.subtitles == null || video.subtitles!.length <= 1) {
-      video.subtitles = List.from(allSubtitles);
+    final current = List<Track>.from(video.subtitles ?? const <Track>[]);
+    final existingFiles = current
+        .map((t) => t.file?.trim())
+        .whereType<String>()
+        .toSet();
+    for (final extSub in allSubtitles) {
+      final f = extSub.file?.trim();
+      if (f != null && f.isNotEmpty && existingFiles.add(f)) {
+        current.add(extSub);
+      }
     }
+    video.subtitles = current;
   }
 
   if (videos.isEmpty) {

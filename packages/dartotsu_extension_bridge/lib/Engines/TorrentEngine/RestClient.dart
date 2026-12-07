@@ -239,11 +239,30 @@ class TorrServerRestClient {
   }
 
   /// Constructs the playable HTTP streaming URL for a given torrent and file index.
-  Uri streamUrl(String hash, {int fileIndex = 0}) {
+  ///
+  /// Including [fileName] in the path (`/stream/<fileName>?...`) enables media
+  /// extractors such as AndroidX Media3/ExoPlayer to match container types
+  /// (e.g. `.mkv` -> `MatroskaExtractor`) immediately without header ambiguity.
+  Uri streamUrl(
+    String hash, {
+    int fileIndex = 0,
+    String? fileName,
+    bool preload = false,
+  }) {
     final index = fileIndex > 0 ? fileIndex : 1;
+    final cleanName = (fileName != null && fileName.trim().isNotEmpty)
+        ? fileName.trim().split('/').last.split(r'\').last
+        : null;
+    final pathStr = (cleanName != null && cleanName.isNotEmpty)
+        ? '/stream/${Uri.encodeComponent(cleanName)}'
+        : '/stream';
     return baseUrl.replace(
-      path: '/stream',
-      queryParameters: {'link': hash, 'index': index.toString(), 'play': ''},
+      path: pathStr,
+      queryParameters: {
+        'link': hash,
+        'index': index.toString(),
+        preload ? 'preload' : 'play': '',
+      },
     );
   }
 

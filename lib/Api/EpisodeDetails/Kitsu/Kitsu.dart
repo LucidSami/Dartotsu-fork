@@ -19,10 +19,14 @@ class Kitsu {
 
   static Future<Map<String, DEpisode>?> getKitsuEpisodesDetails(
       Media mediaData) async {
-    final int? id = mediaData.idAnilist ??
-        (!mediaData.mal ? mediaData.id : null) ??
-        mediaData.idMAL;
-    final cacheKey = 'kitsu_episodes_${id ?? mediaData.id}';
+    final int? anilistId =
+        mediaData.idAnilist ?? (!mediaData.mal ? mediaData.id : null);
+    final int? malId =
+        mediaData.idMAL ?? (mediaData.mal ? mediaData.id : null);
+    final String idTag = !mediaData.mal
+        ? 'al_${anilistId ?? mediaData.id}'
+        : 'mal_${malId ?? mediaData.id}';
+    final cacheKey = 'kitsu_episodes_$idTag';
 
     try {
       final cached =
@@ -73,14 +77,28 @@ class Kitsu {
 
   static Future<Map<String, DEpisode>?> _fetchFromGraphQL(
       Media mediaData) async {
-    final externalId = mediaData.idAnilist ??
-        (!mediaData.mal ? mediaData.id : null) ??
-        mediaData.idMAL;
-    if (externalId == null) return null;
+    final int? anilistId =
+        mediaData.idAnilist ?? (!mediaData.mal ? mediaData.id : null);
+    final int? malId =
+        mediaData.idMAL ?? (mediaData.mal ? mediaData.id : null);
 
-    final externalSite = (mediaData.idAnilist != null || !mediaData.mal)
-        ? 'ANILIST_ANIME'
-        : 'MYANIMELIST_ANIME';
+    final int? externalId;
+    final String externalSite;
+    if (!mediaData.mal && anilistId != null && anilistId > 0) {
+      externalId = anilistId;
+      externalSite = 'ANILIST_ANIME';
+    } else if (mediaData.mal && malId != null && malId > 0) {
+      externalId = malId;
+      externalSite = 'MYANIMELIST_ANIME';
+    } else if (anilistId != null && anilistId > 0) {
+      externalId = anilistId;
+      externalSite = 'ANILIST_ANIME';
+    } else if (malId != null && malId > 0) {
+      externalId = malId;
+      externalSite = 'MYANIMELIST_ANIME';
+    } else {
+      return null;
+    }
 
     final query = '''
       query {

@@ -10,6 +10,7 @@ class TypeFactory {
   static void create<T>(FromJson<T> factory) => _factories[T] = factory;
 
   static T get<T>(Map<String, dynamic> json) {
+    if (json is T) return json as T;
     final factory = _factories[T];
     if (factory == null) {
       throw Exception('Factory for type $T is not registered');

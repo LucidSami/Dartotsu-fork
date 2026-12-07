@@ -2,6 +2,9 @@ part of '../AnilistQueries.dart';
 
 extension on AnilistQueries {
   Future<Map<String, List<Media>>> _getAnimeList({bool force = false}) async {
+    if (force) {
+      ApiCacheManager.instance.invalidate('anilist_anime_page');
+    }
     final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_anime_page');
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {
@@ -16,7 +19,7 @@ extension on AnilistQueries {
     final animeLayoutMap = loadData(PrefName.anilistAnimeLayout);
     final useUserToken = Anilist.token.value.isNotEmpty && (loadData(PrefName.includeAnimeList) == true);
     final animeList =
-        await executeQuery<AnimeListResponse>(_queryAnimeList(), force: true, useToken: useUserToken);
+        await executeQuery<AnimeListResponse>(_queryAnimeList(), force: force, useToken: useUserToken);
     Map<String, Future<void> Function()> returnMap = {
       'Recent Updates': () async => list["recentUpdates"] =
           await _filterRecentUpdates(animeList?.data?.recentUpdates),
@@ -52,6 +55,9 @@ extension on AnilistQueries {
   }
 
   Future<Map<String, List<Media>>> _getMangaList({bool force = false}) async {
+    if (force) {
+      ApiCacheManager.instance.invalidate('anilist_manga_page');
+    }
     final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_manga_page');
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {
@@ -65,7 +71,7 @@ extension on AnilistQueries {
     final mangaLayoutMap = loadData(PrefName.anilistMangaLayout);
     final useUserToken = Anilist.token.value.isNotEmpty && (loadData(PrefName.includeMangaList) == true);
     final mangaList =
-        await executeQuery<MangaListResponse>(_queryMangaList(), force: true, useToken: useUserToken);
+        await executeQuery<MangaListResponse>(_queryMangaList(), force: force, useToken: useUserToken);
 
     Map<String, Future<void> Function()> returnMap = {
       'Trending Manhwa': () async => list["trendingManhwa"] =

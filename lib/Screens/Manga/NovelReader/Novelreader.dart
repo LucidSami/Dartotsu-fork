@@ -87,7 +87,10 @@ class NovelReaderState extends State<NovelReader> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _service = context.currentService(listen: false);
+    _service = MediaService.serviceForMedia(
+      widget.media,
+      context.currentService(listen: false),
+    );
   }
 
   @override

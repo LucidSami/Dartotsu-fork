@@ -194,7 +194,9 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
     void Function(double) report,
   ) async {
     final aSource = source as ASource;
-    final isPrivate = false; // Always use shared installation for Android
+    final bool isPrivate = aSource.isShared == false
+        ? true
+        : (getVal('aniyomiInstallPrivate') ?? false);
     final type = source.itemType!;
     if (aSource.apkUrl == null) {
       throw Exception('Source APK URL is required for installation.');
@@ -348,14 +350,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         } else {
           Logger.log('Private extension file not found: ${s.pkgName}');
         }
-        final raw = state(type).rawAvailable.value;
-        final installed = state(type).installed.value;
-        final installedIds = installed.map((e) => e.id).toSet();
-
-        state(type).available.value = List.unmodifiable(
-          raw.where((e) => !installedIds.contains(e.id)),
-        );
-
         switch (type) {
           case ItemType.anime:
             await fetchInstalledAnimeExtensions();
@@ -366,6 +360,13 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
           case ItemType.novel:
             break;
         }
+        final raw = state(type).rawAvailable.value;
+        final installed = state(type).installed.value;
+        final installedIds = installed.map((e) => e.id).toSet();
+
+        state(type).available.value = List.unmodifiable(
+          raw.where((e) => !installedIds.contains(e.id)),
+        );
         detectUpdates(raw, type);
         return;
       }
@@ -383,6 +384,16 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         // removed outside the app) - still restore `available`/detectUpdates
         // the same way the two paths below do, instead of leaving the
         // source missing from both lists until an unrelated full refresh.
+        switch (type) {
+          case ItemType.anime:
+            await fetchInstalledAnimeExtensions();
+            break;
+          case ItemType.manga:
+            await fetchInstalledMangaExtensions();
+            break;
+          case ItemType.novel:
+            break;
+        }
         state(type).installed.value = state(
           type,
         ).installed.value.where((e) => e.id != s.id).toList();
@@ -394,17 +405,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         state(type).available.value = List.unmodifiable(
           raw.where((e) => !installedIds.contains(e.id)),
         );
-
-        switch (type) {
-          case ItemType.anime:
-            await fetchInstalledAnimeExtensions();
-            break;
-          case ItemType.manga:
-            await fetchInstalledMangaExtensions();
-            break;
-          case ItemType.novel:
-            break;
-        }
         detectUpdates(raw, type);
         return;
       }
@@ -432,14 +432,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
       Logger.log('Uninstalled shared extension: $packageName');
 
-      final raw = state(type).rawAvailable.value;
-      final installed = state(type).installed.value;
-      final installedIds = installed.map((e) => e.id).toSet();
-
-      state(type).available.value = List.unmodifiable(
-        raw.where((e) => !installedIds.contains(e.id)),
-      );
-
       switch (type) {
         case ItemType.anime:
           await fetchInstalledAnimeExtensions();
@@ -450,6 +442,14 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         case ItemType.novel:
           break;
       }
+
+      final raw = state(type).rawAvailable.value;
+      final installed = state(type).installed.value;
+      final installedIds = installed.map((e) => e.id).toSet();
+
+      state(type).available.value = List.unmodifiable(
+        raw.where((e) => !installedIds.contains(e.id)),
+      );
       detectUpdates(raw, type);
     } catch (e) {
       Logger.log('Error uninstalling source: $e');
@@ -521,19 +521,23 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         grouped.putIfAbsent(key, () => []).add(s);
       }
 
-      final filtered = <ASource>[];
+      final resultList = <ASource>[];
       for (final group in grouped.values) {
-        if (group.length > 1) {
-          final allSource = group.firstWhere((s) => s.lang == 'all',
-              orElse: () => group.firstWhere((s) => s.lang == 'en',
-                  orElse: () => group.first));
-          filtered.add(allSource);
-        } else {
-          filtered.add(group.first);
+        final nameCounts = <String, int>{};
+        for (final s in group) {
+          final n = s.name ?? '';
+          nameCounts[n] = (nameCounts[n] ?? 0) + 1;
+        }
+        for (final s in group) {
+          final n = s.name ?? '';
+          if ((nameCounts[n] ?? 0) > 1 && (s.lang?.isNotEmpty ?? false)) {
+            s.name = '$n (${s.lang})';
+          }
+          resultList.add(s);
         }
       }
 
-      return filtered;
+      return resultList;
     } catch (e, st) {
       Logger.log('Error in Aniyomi _loadInstalled($method, $type): $e\n$st');
       return [];
@@ -548,6 +552,7 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
     args.$3,
     prefixes: const {
       'Aniyomi: ': ItemType.anime,
+      'AniZen: ': ItemType.anime,
       'Tachiyomi: ': ItemType.manga,
     },
     factory: _sourceFromEntry,

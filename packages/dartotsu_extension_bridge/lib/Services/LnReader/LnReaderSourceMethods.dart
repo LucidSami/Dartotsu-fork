@@ -30,20 +30,51 @@ class LnReaderSourceMethods extends SourceMethods {
   @override
   final LSource source;
 
+  static const int _cacheLimit = 6;
+  static final Map<String, LnReaderSourceMethods> _cache = {};
+
   LnReaderSourceMethods(this.source) {
     _live.add(this);
+  }
+
+  static LnReaderSourceMethods forSource(LSource source) {
+    final key = source.id;
+    if (key == null || key.isEmpty) {
+      return LnReaderSourceMethods(source);
+    }
+    final existing = _cache.remove(key);
+    if (existing != null &&
+        existing.source.sourceCode == source.sourceCode &&
+        existing.source.version == source.version) {
+      _cache[key] = existing;
+      return existing;
+    }
+    existing?.dispose();
+    final created = LnReaderSourceMethods(source);
+    _cache[key] = created;
+    if (_cache.length > _cacheLimit) {
+      _cache.remove(_cache.keys.first)?.dispose();
+    }
+    return created;
+  }
+
+  static void invalidate(String? sourceId) {
+    if (sourceId == null || sourceId.isEmpty) return;
+    _cache.remove(sourceId)?.dispose();
   }
 
   /// Every live instance, so [LnReaderExtensions.dispose] can free the runtimes.
   static final Set<LnReaderSourceMethods> _live = {};
 
   static void disposeAll() {
+    _cache.clear();
     for (final m in _live.toList()) {
       m.dispose();
     }
   }
 
   JavascriptRuntime? _runtime;
+  JsCheerio? _cheerio;
   Completer<void>? _initCompleter;
 
   Future<void> _ensureInit() {
@@ -85,7 +116,7 @@ module={},exports=Function("return this")(),Object.defineProperties(module,{name
     JsHttpClient(runtime).init();
     JsLibs(runtime).init();
     JsHtmlParser(runtime).init();
-    JsCheerio(runtime).init();
+    _cheerio = JsCheerio(runtime)..init();
     JsStorage(runtime, sourceId: source.id ?? source.name ?? 'lnreader').init();
 
     runtime.evaluate('''
@@ -100,7 +131,22 @@ const require = (package) => {
     case "urlencode":
         return {encode: urlencode, decode: urldecode};
     case "@libs/fetch":
-        return {fetchApi: fetchApi, fetchText: fetchText, fetchProto: fetchProto};
+        return {
+          fetchApi: fetchApi,
+          fetchText: fetchText,
+          fetchProto: fetchProto,
+          fetchViaWebview: fetchViaWebview
+        };
+    case "@libs/pluginError":
+        return {
+          PluginError: PluginError,
+          createPluginError: createPluginError,
+          httpError: httpError,
+          checkResponse: checkResponse,
+          isChallengeHtml: isChallengeHtml,
+          assertNoChallenge: assertNoChallenge,
+          isPluginError: isPluginError
+        };
     case "@libs/novelStatus":
         return {NovelStatus: NovelStatus};
     case "@libs/isAbsoluteUrl":
@@ -204,12 +250,28 @@ var extension = pluginInstance;
 
   // --- SourceMethods ------------------------------------------------------
 
+  String? _resolveCoverUrl(String? cover) {
+    if (cover == null || cover.isEmpty || cover.startsWith('http')) {
+      return cover;
+    }
+    final base = source.baseUrl?.replaceAll(RegExp(r'/+$'), '');
+    final path = cover.replaceAll(RegExp(r'^/+'), '');
+    if (base != null && base.isNotEmpty) {
+      return '$base/$path';
+    }
+    return cover;
+  }
+
   List<DMedia> _toMediaList(dynamic raw) {
     if (raw is! List) return const [];
     return raw
         .whereType<Map>()
         .map((e) => NovelItem.fromJson(Map<String, dynamic>.from(e)))
-        .map((n) => DMedia(title: n.name, url: n.path, cover: n.cover))
+        .map((n) => DMedia(
+              title: n.name,
+              url: n.path,
+              cover: _resolveCoverUrl(n.cover),
+            ))
         .toList();
   }
 
@@ -318,7 +380,7 @@ var extension = pluginInstance;
     return DMedia(
       title: novel.name.isNotEmpty ? novel.name : media.title,
       url: novel.path,
-      cover: novel.cover ?? media.cover,
+      cover: _resolveCoverUrl(novel.cover ?? media.cover),
       description: novel.summary,
       author: novel.author,
       artist: novel.artist,
@@ -443,6 +505,14 @@ var extension = pluginInstance;
 
   void dispose() {
     _live.remove(this);
+    final key = source.id;
+    if (key != null && _cache[key] == this) {
+      _cache.remove(key);
+    }
+    try {
+      _cheerio?.dispose();
+    } catch (_) {}
+    _cheerio = null;
     try {
       _runtime?.dispose();
     } catch (_) {}

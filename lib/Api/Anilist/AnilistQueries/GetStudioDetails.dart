@@ -89,10 +89,14 @@ query (\$id: Int, \$page: Int) {
           seenIds.add(id);
 
           final titleObj = node['title'] as Map<String, dynamic>?;
-          final title = titleObj?['userPreferred'] ??
-              titleObj?['english'] ??
-              titleObj?['romaji'] ??
-              '';
+          final english = titleObj?['english'] as String?;
+          final userPreferred = titleObj?['userPreferred'] as String?;
+          final romaji = titleObj?['romaji'] as String?;
+          final title = (english != null && english.trim().isNotEmpty)
+              ? english.trim()
+              : ((userPreferred != null && userPreferred.trim().isNotEmpty)
+                  ? userPreferred.trim()
+                  : (romaji?.trim() ?? ''));
           final coverObj = node['coverImage'] as Map<String, dynamic>?;
           final cover = coverObj?['large'] ?? coverObj?['medium'] ?? '';
           final banner = node['bannerImage'] as String? ?? cover;
@@ -106,8 +110,8 @@ query (\$id: Int, \$page: Int) {
             id: id,
             idMAL: node['idMal'] as int?,
             idAnilist: id,
-            name: title as String,
-            nameRomaji: (titleObj?['romaji'] ?? title) as String,
+            name: (english != null && english.trim().isNotEmpty) ? english.trim() : title,
+            nameRomaji: romaji ?? title,
             userPreferredName: title,
             cover: cover as String,
             banner: banner,

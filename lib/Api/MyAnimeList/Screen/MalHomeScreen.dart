@@ -11,6 +11,7 @@ import '../../../Functions/Function.dart';
 import '../../../Preferences/PrefManager.dart';
 import '../../../Screens/MediaList/MediaListDetailScreen.dart';
 import '../../../Services/ApiCacheManager.dart';
+import '../../../Services/TrackSyncManager.dart';
 import '../../../Services/Screens/BaseHomeScreen.dart';
 import '../../../main.dart';
 import '../Mal.dart';
@@ -35,8 +36,8 @@ class MalHomeScreen extends BaseHomeScreen {
     if (Mal.token.isEmpty) {
       Mal.getSavedToken();
     }
-    if (Mal.token.isNotEmpty && (force || Mal.userid == null || Mal.userid! <= 0)) {
-      await (Mal.query as MalQueries?)?.getUserData(force: force);
+    if (Mal.token.isNotEmpty && (force || Mal.userid == null || Mal.userid! <= 0 || Mal.episodesWatched == null)) {
+      await (Mal.query as MalQueries?)?.getUserData(force: force || Mal.episodesWatched == null);
     }
   }
 
@@ -60,7 +61,10 @@ class MalHomeScreen extends BaseHomeScreen {
 
   @override
   Future<void> loadAll({bool force = false}) async {
-    if (animeContinue.value == null) {
+    if (force) {
+      TrackSyncManager.instance.clearRecentOverrides();
+    }
+    if (!force && animeContinue.value == null) {
       final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('mal_home_page');
       if (cached != null) {
         try {

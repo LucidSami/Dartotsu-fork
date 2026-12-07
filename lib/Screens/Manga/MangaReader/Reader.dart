@@ -330,21 +330,81 @@ class _MangaPageImageState extends State<_MangaPageImage> {
       );
     }
 
-    final headers = Map<String, String>.from(widget.page.headers ?? {});
-    if (!headers.containsKey('User-Agent')) {
-      headers['User-Agent'] =
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+    final headers = <String, String>{};
+    void putHeaderCaseInsensitive(String key, String value) {
+      final cleanVal = value.trim();
+      if (cleanVal.isEmpty) return;
+      final existing = headers.keys.firstWhere(
+        (k) => k.toLowerCase() == key.toLowerCase(),
+        orElse: () => '',
+      );
+      if (existing.isNotEmpty) {
+        headers.remove(existing);
+      }
+      headers[key] = cleanVal;
     }
-    if (!headers.containsKey('Referer')) {
-      if (widget.source.baseUrl != null && widget.source.baseUrl!.isNotEmpty) {
-        headers['Referer'] = widget.source.baseUrl!.endsWith('/')
-            ? widget.source.baseUrl!
-            : '${widget.source.baseUrl!}/';
-      } else {
+
+    if (widget.source is MSource) {
+      final rawSourceHeaders = (widget.source as MSource).headers;
+      if (rawSourceHeaders != null && rawSourceHeaders.trim().isNotEmpty) {
         try {
-          final uri = Uri.parse(rawUrl);
-          headers['Referer'] = '${uri.scheme}://${uri.host}/';
+          final decoded = jsonDecode(rawSourceHeaders);
+          if (decoded is Map) {
+            decoded.forEach((k, v) {
+              if (k != null && v != null) {
+                putHeaderCaseInsensitive(k.toString(), v.toString());
+              }
+            });
+          }
         } catch (_) {}
+      }
+    }
+
+    widget.page.headers?.forEach((k, v) {
+      putHeaderCaseInsensitive(k, v);
+    });
+
+    bool hasHeader(String name) =>
+        headers.keys.any((k) => k.toLowerCase() == name.toLowerCase());
+
+    final rawHost = Uri.tryParse(rawUrl)?.host;
+    if (!hasHeader('User-Agent')) {
+      final cachedUa = (rawHost != null && rawHost.isNotEmpty)
+          ? AnymeXRuntimeBridge.userAgentMap[rawHost]
+          : null;
+      headers['User-Agent'] = (cachedUa != null && cachedUa.isNotEmpty)
+          ? cachedUa
+          : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    }
+    if (!hasHeader('Referer')) {
+      if (widget.source.baseUrl != null && widget.source.baseUrl!.isNotEmpty) {
+        final b = widget.source.baseUrl!.trim();
+        headers['Referer'] = b.endsWith('/') ? b : '$b/';
+      } else {
+        final uri = Uri.tryParse(rawUrl);
+        if (uri != null && uri.host.isNotEmpty) {
+          headers['Referer'] = '${uri.scheme}://${uri.host}/';
+        }
+      }
+    }
+    if (!hasHeader('Origin')) {
+      final refKey = headers.keys.firstWhere(
+        (k) => k.toLowerCase() == 'referer',
+        orElse: () => '',
+      );
+      final refVal = refKey.isNotEmpty ? headers[refKey] : widget.source.baseUrl;
+      final refUri = refVal != null ? Uri.tryParse(refVal) : null;
+      if (refUri != null && refUri.host.isNotEmpty) {
+        headers['Origin'] = '${refUri.scheme}://${refUri.host}';
+      }
+    }
+    if (!hasHeader('Accept')) {
+      headers['Accept'] = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
+    }
+    if (!hasHeader('Cookie') && rawHost != null && rawHost.isNotEmpty) {
+      final cachedCookies = AnymeXRuntimeBridge.cookiesMap[rawHost];
+      if (cachedCookies != null && cachedCookies.isNotEmpty) {
+        headers['Cookie'] = cachedCookies;
       }
     }
 
@@ -354,8 +414,33 @@ class _MangaPageImageState extends State<_MangaPageImage> {
         imageUrl: rawUrl,
         httpHeaders: headers,
         fit: BoxFit.fitWidth,
-        errorWidget: (context, url, error) =>
-            _buildErrorWidget(error.toString()),
+        errorWidget: (context, url, error) {
+          final isAniyomi = widget.source.managerId == 'aniyomi' &&
+              (widget.source.id?.isNotEmpty ?? false);
+          if (!isAniyomi) {
+            return _buildErrorWidget(error.toString());
+          }
+          return FutureBuilder<Uint8List?>(
+            future: AnymeXRuntimeBridge.getImageBytes(
+              widget.source.id!,
+              false,
+              rawUrl,
+            ),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return SizedBox(
+                  height: MediaQuery.of(context).size.height / 2,
+                  child: const Center(child: CircularProgressIndicator()),
+                );
+              }
+              final bytes = snapshot.data;
+              if (bytes != null && bytes.isNotEmpty) {
+                return Image.memory(bytes, fit: BoxFit.fitWidth);
+              }
+              return _buildErrorWidget(error.toString());
+            },
+          );
+        },
         progressIndicatorBuilder: (context, url, downloadProgress) {
           return SizedBox(
             height: MediaQuery.of(context).size.height / 2,

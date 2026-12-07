@@ -191,9 +191,19 @@ class TorrServerControllerIos implements TorrServerController {
   }
 
   @override
-  Uri streamUrl(String hash, {int fileIndex = 0}) {
+  Uri streamUrl(
+    String hash, {
+    int fileIndex = 0,
+    String? fileName,
+    bool preload = false,
+  }) {
     _ensureRunning();
-    return _restClient!.streamUrl(hash, fileIndex: fileIndex);
+    return _restClient!.streamUrl(
+      hash,
+      fileIndex: fileIndex,
+      fileName: fileName,
+      preload: preload,
+    );
   }
 
   @override

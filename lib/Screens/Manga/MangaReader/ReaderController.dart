@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../Preferences/PrefManager.dart';
+import '../../../Services/MediaService.dart';
 import '../../../Widgets/CustomBottomDialog.dart';
 import '../../Detail/Tabs/Watch/Functions/ChapterOrdering.dart';
 import '../../Settings/SettingsReaderScreen.dart';
@@ -35,7 +36,10 @@ class _ReaderControllerState extends State<ReaderController> {
     super.initState();
     media = widget.reader.widget.media;
     currentChapter = widget.reader.widget.currentChapter;
-    var sourceName = context.currentService(listen: false).getName;
+    var sourceName = MediaService.serviceForMedia(
+      media,
+      context.currentService(listen: false),
+    ).getName;
     var key = "${media.id}-${currentChapter.episodeNumber}-$sourceName";
     pages = widget.reader.widget.pages;
     source = widget.reader.widget.source;

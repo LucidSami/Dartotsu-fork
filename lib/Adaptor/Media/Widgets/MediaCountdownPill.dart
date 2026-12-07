@@ -33,9 +33,11 @@ class _MediaCountdownPillState extends State<MediaCountdownPill> {
     _timer?.cancel();
     final remaining = _getRemainingSeconds();
     if (remaining != null && remaining > 0) {
-      final interval = remaining > 3600
-          ? const Duration(seconds: 30)
-          : const Duration(seconds: 1);
+      final interval = remaining > 86400
+          ? const Duration(minutes: 5)
+          : remaining > 3600
+              ? const Duration(seconds: 60)
+              : const Duration(seconds: 1);
       _timer = Timer.periodic(interval, (_) {
         if (!mounted) return;
         setState(() {});
@@ -50,16 +52,56 @@ class _MediaCountdownPillState extends State<MediaCountdownPill> {
   }
 
   int? _getRemainingSeconds() {
-    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    int? targetSec = widget.mediaInfo.airingAtTimestamp;
+    // 1. Guard against manga formats
+    if (widget.mediaInfo.manga != null) return null;
+    final fmt = widget.mediaInfo.format?.toUpperCase();
+    if (fmt == 'MANGA' || fmt == 'NOVEL' || fmt == 'ONE_SHOT') return null;
 
+    // 2. Guard against finished / cancelled anime
+    final status = widget.mediaInfo.status?.toUpperCase();
+    if (status == 'FINISHED' || status == 'CANCELLED') return null;
+
+    // 3. Must be anime
+    if (widget.mediaInfo.anime == null) return null;
+
+    // 4. Guard against already reached total episodes
+    final total = widget.mediaInfo.anime!.totalEpisodes;
+    final nextEp = widget.mediaInfo.anime!.nextAiringEpisode;
+    if (total != null && total > 0 && nextEp != null && nextEp >= total) {
+      return null;
+    }
+
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    int? targetSec;
+
+    // 5. Check absolute timestamp
+    if (widget.mediaInfo.airingAtTimestamp != null &&
+        widget.mediaInfo.airingAtTimestamp! > 0) {
+      final raw = widget.mediaInfo.airingAtTimestamp!;
+      targetSec = raw > 10000000000 ? (raw ~/ 1000) : raw;
+    }
+
+    // 6. Fallback to timeUntilAiring
     if (targetSec == null &&
         widget.mediaInfo.timeUntilAiring != null &&
         widget.mediaInfo.timeUntilAiring! > 0) {
       final timeVal = widget.mediaInfo.timeUntilAiring!;
-      final deltaSec = timeVal > 100000000 ? (timeVal ~/ 1000) : timeVal;
-      targetSec = nowSec + deltaSec;
-      widget.mediaInfo.airingAtTimestamp = targetSec;
+      if (timeVal > 1000000000000) {
+        // Epoch milliseconds (13 digits)
+        targetSec = timeVal ~/ 1000;
+      } else if (timeVal > 1000000000) {
+        // Epoch seconds (10 digits)
+        targetSec = timeVal;
+      } else {
+        // Relative duration in milliseconds
+        final deltaSec = timeVal ~/ 1000;
+        if (deltaSec > 0) {
+          targetSec = nowSec + deltaSec;
+        }
+      }
+      if (targetSec != null) {
+        widget.mediaInfo.airingAtTimestamp = targetSec;
+      }
     }
 
     if (targetSec == null) return null;
@@ -85,13 +127,15 @@ class _MediaCountdownPillState extends State<MediaCountdownPill> {
     final seconds = diffSec % 60;
 
     String epText;
-    if (widget.mediaInfo.relation != null &&
-        widget.mediaInfo.relation!.trim().isNotEmpty) {
-      epText = widget.mediaInfo.relation!.replaceAll('_', ' ');
-    } else if (widget.mediaInfo.anime?.nextAiringEpisode != null) {
+    final relation = widget.mediaInfo.relation?.trim();
+    if (relation != null &&
+        relation.startsWith(RegExp(r'^(Ep|Episode)', caseSensitive: false))) {
+      epText = relation.replaceAll('_', ' ');
+    } else if (widget.mediaInfo.anime?.nextAiringEpisode != null &&
+        widget.mediaInfo.anime!.nextAiringEpisode! >= 0) {
       epText = 'Ep ${(widget.mediaInfo.anime!.nextAiringEpisode! + 1)}';
     } else {
-      epText = 'Airing';
+      epText = 'Next Ep';
     }
 
     String countdownText;
@@ -108,25 +152,27 @@ class _MediaCountdownPillState extends State<MediaCountdownPill> {
       left: 6,
       right: 6,
       child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-          decoration: BoxDecoration(
-            color: const Color(0xB30F0F13), // Saikou bg_countdown_pill #b30f0f13
-            borderRadius: BorderRadius.circular(16.0),
-            border: Border.all(
-              color: const Color(0x26FFFFFF), // Saikou stroke #26ffffff
-              width: 1.0,
+        child: RepaintBoundary(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+            decoration: BoxDecoration(
+              color: const Color(0xB30F0F13), // Saikou bg_countdown_pill #b30f0f13
+              borderRadius: BorderRadius.circular(16.0),
+              border: Border.all(
+                color: const Color(0x26FFFFFF), // Saikou stroke #26ffffff
+                width: 1.0,
+              ),
             ),
-          ),
-          child: Text(
-            countdownText,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 9.0,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
+            child: Text(
+              countdownText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 9.0,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ),

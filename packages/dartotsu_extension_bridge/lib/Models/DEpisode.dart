@@ -81,6 +81,37 @@ class DEpisode {
     );
   }
 
+  factory DEpisode.fromCs(Map<String, dynamic> json) {
+    final extraData = json['extraData'] is Map
+        ? Map<String, dynamic>.from(json['extraData'] as Map)
+        : null;
+    final episodeGroup = extraData?['episodeGroup']?.toString().trim();
+    final rawScanlator = json['scanlator']?.toString().trim();
+    return DEpisode(
+      url: (json['dataUrl'] ?? json['url'])?.toString(),
+      name: json['name']?.toString(),
+      originalName: (json['original_name'] ?? json['name'])?.toString(),
+      title: json['title']?.toString(),
+      dateUpload:
+          json['dateUpload']?.toString() ?? json['date_upload']?.toString(),
+      scanlator: (rawScanlator != null && rawScanlator.isNotEmpty)
+          ? rawScanlator
+          : (episodeGroup != null && episodeGroup.isNotEmpty ? episodeGroup : null),
+      thumbnail: (json['thumbnail'] ??
+              json['posterUrl'] ??
+              extraData?['thumbnail'])
+          ?.toString(),
+      description: json['description']?.toString(),
+      memo: (json['memo'] ?? json['description'])?.toString(),
+      filler: json['filler'] as bool?,
+      episodeNumber:
+          (json['episodeNumber'] ?? json['episode'] ?? '1').toString(),
+      originalEpisodeNumber:
+          (json['episodeNumber'] ?? json['episode'] ?? '1').toString(),
+      rating: json['rating']?.toString(),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'url': url,
     'name': name,

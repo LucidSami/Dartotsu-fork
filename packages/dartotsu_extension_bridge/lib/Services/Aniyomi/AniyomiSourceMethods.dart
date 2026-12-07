@@ -1,3 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import '../../Extensions/BridgeSourceMethods.dart';
 import '../../dartotsu_extension_bridge.dart';
 import '../../Logger.dart';
@@ -5,6 +11,134 @@ import '../Mangayomi/Eval/dart/model/filter.dart';
 
 class AniyomiSourceMethods<T extends Source> extends BridgeSourceMethods<T> {
   AniyomiSourceMethods(super.source, super.bridge);
+
+  static const _platform = MethodChannel('aniyomiExtensionBridge');
+  static const _videoStreamChannel =
+      EventChannel('aniyomiExtensionBridge/videoStream');
+
+  String _sanitizeUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    var u = raw.trim();
+    final base = (source.baseUrl ?? '').trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isNotEmpty && u.startsWith(base)) {
+      u = u.substring(base.length);
+    }
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+      return u;
+    }
+    if (u.startsWith('//')) {
+      return 'https:$u';
+    }
+    return u;
+  }
+
+  Map<String, dynamic> _sanitizeMedia(DMedia media) => {
+    'title': media.title,
+    'url': _sanitizeUrl(media.url),
+    'thumbnail_url': media.cover,
+    'description': media.description,
+    'author': media.author,
+    'artist': media.artist,
+    'genre': media.genre,
+  };
+
+  Map<String, dynamic> _sanitizeEpisode(DEpisode episode) => {
+    'name': episode.originalName ?? episode.name,
+    'original_name': episode.originalName ?? episode.name,
+    'url': _sanitizeUrl(episode.url),
+    'date_upload': episode.dateUpload,
+    'description': episode.description,
+    'episode_number': episode.originalEpisodeNumber ?? episode.episodeNumber,
+    'scanlator': episode.scanlator,
+    'memo': episode.memo,
+  };
+
+  @override
+  Future<DMedia> getDetail(DMedia media) async {
+    final result = await bridge.call<Map<String, dynamic>>('getDetail', {
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'media': jsonEncode(_sanitizeMedia(media)),
+    });
+
+    return compute(DMedia.fromJson, result);
+  }
+
+  @override
+  Future<List<Video>> getVideoList(DEpisode episode) async {
+    final result = await bridge.call<List<dynamic>>('getVideoList', {
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'episode': jsonEncode(_sanitizeEpisode(episode)),
+    });
+
+    return compute(BridgeSourceMethods.parseVideos, result);
+  }
+
+  @override
+  Stream<List<Video>> getVideoListStream(DEpisode episode) {
+    if (!isAnime || !Platform.isAndroid) return const Stream.empty();
+
+    final controller = StreamController<List<Video>>();
+    final subscription = _videoStreamChannel.receiveBroadcastStream({
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'episode': _sanitizeEpisode(episode),
+    }).listen(
+      (event) {
+        try {
+          final data = Map<String, dynamic>.from(event as Map);
+          final video = Video.fromJson(data);
+          if (!controller.isClosed) {
+            controller.add([video]);
+          }
+        } catch (e) {
+          debugPrint('Error parsing Aniyomi video stream event: $e');
+        }
+      },
+      onError: (Object error) {
+        debugPrint('Aniyomi video stream error: $error');
+        if (!controller.isClosed) {
+          controller.addError(error);
+        }
+      },
+      onDone: () {
+        if (!controller.isClosed) {
+          controller.close();
+        }
+      },
+      cancelOnError: false,
+    );
+
+    controller.onCancel = () {
+      subscription.cancel();
+    };
+
+    return controller.stream;
+  }
+
+  @override
+  Future<List<PageUrl>> getPageList(DEpisode episode) async {
+    final result = await bridge.call<List<dynamic>>('getPageList', {
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'episode': jsonEncode(_sanitizeEpisode(episode)),
+    });
+
+    return compute(BridgeSourceMethods.parsePageUrls, result);
+  }
+
+  Future<void> stopHttpServer() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _platform.invokeMethod('stopHttpServer', {
+        'sourceId': source.id,
+        'isAnime': isAnime,
+      });
+    } catch (e) {
+      Logger.log('Failed to stop Aniyomi http server: $e');
+    }
+  }
 
   @override
   Future<String?> getNovelContent(DEpisode episode) async {

@@ -24,9 +24,12 @@ import '../../Detail/Tabs/Watch/Anime/Widget/AnimeCompactSettings.dart';
 import '../../Detail/Tabs/Watch/Anime/Widget/BuildChunkSelector.dart';
 import '../../Settings/SettingsPlayerScreen.dart';
 import 'MediaSessionManager.dart';
+import 'Platform/BaseVideoPlayer.dart';
+import 'Platform/ExoVideoPlayer.dart';
 import 'Platform/MediaKitPlayer.dart';
 import 'PlayerController.dart';
 import 'Widgets/Indicator.dart';
+import '../../../Services/MediaService.dart';
 import '../../../Services/TrackSyncManager.dart';
 
 class MediaPlayer extends StatefulWidget {
@@ -50,13 +53,13 @@ class MediaPlayer extends StatefulWidget {
 
 class MediaPlayerState extends State<MediaPlayer>
     with TickerProviderStateMixin {
-  late MediaKitPlayer videoPlayerController;
+  late BaseVideoPlayer videoPlayerController;
   late v.Video currentQuality;
   late Rx<BoxFit> resizeMode;
   late PlayerSettings settings;
   late AnimationController _backwardAnimationController;
   late AnimationController _forwardAnimationController;
-  late final MediaSessionManager mediaSession;
+  late MediaSessionManager mediaSession;
   var showControls = true.obs;
   final isControlsLocked = false.obs;
   var viewType = 0.obs;
@@ -105,8 +108,22 @@ class MediaPlayerState extends State<MediaPlayer>
 
   void _initializePlayer() {
     currentQuality = widget.videos[widget.index];
-    videoPlayerController = MediaKitPlayer(resizeMode, settings);
-    var sourceName = context.currentService(listen: false).getName;
+    final useExo = Platform.isAndroid && loadData(PrefName.useExoPlayer);
+    if (useExo) {
+      videoPlayerController = ExoVideoPlayer(
+        resizeMode,
+        settings,
+        onRendererFallback: (position, reason) {
+          unawaited(_switchToMediaKitFallback(position, reason));
+        },
+      );
+    } else {
+      videoPlayerController = MediaKitPlayer(resizeMode, settings);
+    }
+    var sourceName = MediaService.serviceForMedia(
+      widget.media,
+      context.currentService(listen: false),
+    ).getName;
     var currentProgress = loadCustomData<int>(
       "${widget.media.id}-${widget.currentEpisode.episodeNumber}-$sourceName-current",
     );
@@ -124,9 +141,10 @@ class MediaPlayerState extends State<MediaPlayer>
         await videoPlayerController.open(
           currentQuality,
           completed ? Duration.zero : Duration(seconds: currentProgress ?? 0),
+          episodeNumber: widget.currentEpisode.episodeNumber,
         );
-      } catch (e, s) {
-        snackString("Error opening video: $e\n$s");
+      } catch (e) {
+        snackString("Error opening video: $e");
         if (mounted) {
           Navigator.pop(context);
         }
@@ -134,6 +152,39 @@ class MediaPlayerState extends State<MediaPlayer>
     })();
 
     _onMouseMoved();
+  }
+
+  Future<void> _switchToMediaKitFallback(
+    Duration position,
+    String reason,
+  ) async {
+    if (!mounted || videoPlayerController is MediaKitPlayer) return;
+    final oldController = videoPlayerController;
+    final fallback = MediaKitPlayer(resizeMode, settings);
+    setState(() {
+      videoPlayerController = fallback;
+      mediaSession.dispose();
+      mediaSession = MediaSessionManager(
+        player: fallback,
+        media: widget.media,
+        episode: widget.currentEpisode,
+      );
+      Future.microtask(mediaSession.initialize);
+    });
+    oldController.dispose();
+    try {
+      await fallback.open(
+        currentQuality,
+        position,
+        episodeNumber: widget.currentEpisode.episodeNumber,
+      );
+      snackString("Switched to MPV decoder ($reason)");
+    } catch (e) {
+      snackString("Error switching to fallback decoder: $e");
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    }
   }
 
   void _loadPlayerSettings() {
@@ -171,8 +222,33 @@ class MediaPlayerState extends State<MediaPlayer>
   bool keepOrientation = false;
   @override
   void dispose() {
+    try {
+      _volumeSubscription?.cancel();
+    } catch (_) {}
+    _volumeSubscription = null;
+
+    try {
+      _brightnessSubscription?.cancel();
+    } catch (_) {}
+    _brightnessSubscription = null;
+
+    try {
+      VolumeController.instance.removeListener();
+    } catch (_) {}
+
+    _volumeTimer?.cancel();
+    _brightnessTimer?.cancel();
+    forwardDoubleTapTimeout?.cancel();
+    backwardsDoubleTapTimeout?.cancel();
+
     mediaSession.dispose();
     videoPlayerController.dispose();
+    unawaited(videoPlayerController.stopTorrentImmediately());
+    if (widget.source.methods is AniyomiSourceMethods) {
+      unawaited(
+        (widget.source.methods as AniyomiSourceMethods).stopHttpServer(),
+      );
+    }
     _hideCursorTimer?.cancel();
     _backwardAnimationController.dispose();
     _forwardAnimationController.dispose();
@@ -293,6 +369,35 @@ class MediaPlayerState extends State<MediaPlayer>
           children: [
             videoPlayerController.playerWidget(),
             _buildSubtitle(),
+            if (videoPlayerController.isResolvingTorrent.value)
+              Positioned(
+                top: 24,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Resolving torrent stream...',
+                        style: TextStyle(color: Colors.white, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (isLongPress.value)
               AnimatedAlign(
                 alignment: Alignment.topCenter,
@@ -462,20 +567,35 @@ class MediaPlayerState extends State<MediaPlayer>
   var _volumeInterceptEventStream = false;
   final _volumeValue = 0.0.obs;
   final _brightnessValue = 0.0.obs;
+  StreamSubscription<double>? _volumeSubscription;
+  StreamSubscription<double>? _brightnessSubscription;
+
   Future<void> _handleVolumeAndBrightness() async {
-    VolumeController.instance.showSystemUI = false;
-    _volumeValue.value = await VolumeController.instance.getVolume();
-    VolumeController.instance.addListener((value) {
-      if (mounted && !_volumeInterceptEventStream) {
-        _volumeValue.value = value;
-      }
-    });
-    _brightnessValue.value = await ScreenBrightness.instance.application;
-    ScreenBrightness.instance.onCurrentBrightnessChanged.listen((value) {
-      if (mounted) {
-        _brightnessValue.value = value;
-      }
-    });
+    try {
+      VolumeController.instance.showSystemUI = false;
+      _volumeValue.value = await VolumeController.instance.getVolume();
+      _volumeSubscription?.cancel();
+      _volumeSubscription = VolumeController.instance.addListener((value) {
+        if (mounted && !_volumeInterceptEventStream) {
+          _volumeValue.value = value;
+        }
+      });
+    } catch (e) {
+      debugPrint("Volume controller init error: $e");
+    }
+
+    try {
+      _brightnessValue.value = await ScreenBrightness.instance.application;
+      _brightnessSubscription?.cancel();
+      _brightnessSubscription =
+          ScreenBrightness.instance.onCurrentBrightnessChanged.listen((value) {
+        if (mounted) {
+          _brightnessValue.value = value;
+        }
+      });
+    } catch (e) {
+      debugPrint("Screen brightness init error: $e");
+    }
   }
 
   final _volumeIndicator = false.obs;
@@ -786,11 +906,7 @@ class MediaPlayerState extends State<MediaPlayer>
         final isRight = event.logicalKey == LogicalKeyboardKey.arrowRight;
 
         if (isShiftPressed) {
-          await videoPlayerController.nativeCommand([
-            isRight ? 'frame-step' : 'frame-back-step',
-            '1',
-            'seek',
-          ]);
+          await videoPlayerController.stepFrame(isRight);
         } else {
           _skipSegments(
             isRight ? SkipDirection.forward : SkipDirection.backward,

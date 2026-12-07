@@ -466,7 +466,16 @@ class _ExtensionListState extends State<ExtensionList> {
           icon: const Icon(Icons.settings_rounded),
           tooltip: 'Settings',
           onPressed: () async {
-            final preference = await source.methods.getPreference();
+            final methods = source.methods;
+            if (methods is CloudStreamSourceMethods) {
+              final opened = await methods.openNativeSettings();
+              if (!opened) {
+                snackString("Source doesn't have any settings");
+              }
+              return;
+            }
+
+            final preference = await methods.getPreference();
 
             if (preference.isEmpty) {
               snackString("Source doesn't have any settings");

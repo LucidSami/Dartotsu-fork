@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:dartotsu/DataClass/Media.dart' as m;
-import 'package:dartotsu/Screens/Anime/Player/Platform/MediaKitPlayer.dart';
+import 'package:dartotsu/Screens/Anime/Player/Platform/BaseVideoPlayer.dart';
 import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_media_session/flutter_media_session.dart';
 import 'package:get/get.dart';
 
 class MediaSessionManager implements MediaSessionAdapter {
-  final MediaKitPlayer player;
+  final BaseVideoPlayer player;
 
   final m.Media media;
 
@@ -62,7 +62,9 @@ class MediaSessionManager implements MediaSessionAdapter {
   void unbind() {}
 
   void _listenActions() {
-    _actionSubscription?.cancel();
+    try {
+      _actionSubscription?.cancel();
+    } catch (_) {}
 
     _actionSubscription = FlutterMediaSessionPlatform.instance.onMediaAction
         .listen((action) async {
@@ -246,7 +248,9 @@ class MediaSessionManager implements MediaSessionAdapter {
     }
     _workers.clear();
 
-    await _actionSubscription?.cancel();
+    try {
+      await _actionSubscription?.cancel();
+    } catch (_) {}
     _actionSubscription = null;
 
     if (_active) {

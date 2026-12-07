@@ -9,6 +9,7 @@ import '../../../DataClass/MediaSection.dart';
 import '../../../Functions/Function.dart';
 import '../../../Preferences/PrefManager.dart';
 import '../../../Screens/MediaList/MediaListDetailScreen.dart';
+import '../../../Services/ApiCacheManager.dart';
 import '../../../Services/Screens/BaseMangaScreen.dart';
 import '../../../Theme/LanguageSwitcher.dart';
 import '../Anilist.dart';
@@ -25,13 +26,37 @@ class AnilistMangaScreen extends BaseMangaScreen {
   var mostFavManga = Rxn<List<Media>>();
 
   Future<void> getUserId() async {
+    if (Anilist.userid != null && Anilist.userid! > 0) return;
     if (Anilist.token.isNotEmpty) {
       await Anilist.query!.getUserData();
     }
   }
 
+  void _populateFromMap(Map<String, List<Media>> list) {
+    if (list["trending"]?.isNotEmpty ?? false) trending.value = list["trending"];
+    if (list["popularManga"]?.isNotEmpty ?? false) mangaPopular.value = list["popularManga"];
+    if (list["trendingManhwa"]?.isNotEmpty ?? false) popularManhwa.value = list["trendingManhwa"];
+    if (list["trendingNovel"]?.isNotEmpty ?? false) popularNovel.value = list["trendingNovel"];
+    if (list["topRated"]?.isNotEmpty ?? false) topRatedManga.value = list["topRated"];
+    if (list["mostFav"]?.isNotEmpty ?? false) mostFavManga.value = list["mostFav"];
+  }
+
   @override
   Future<void> loadAll({bool force = false}) async {
+    if (force) {
+      ApiCacheManager.instance.invalidate('anilist_manga_page');
+    }
+    if (!force && (mangaPopular.value == null || mangaPopular.value!.isEmpty)) {
+      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_manga_page');
+      if (cached != null) {
+        try {
+          final cachedMap = MediaMapWrapper.fromJson(cached).mediaMap;
+          if (cachedMap.isNotEmpty && cachedMap.values.any((items) => items.isNotEmpty)) {
+            _populateFromMap(cachedMap);
+          }
+        } catch (_) {}
+      }
+    }
     if (mangaPopular.value == null || mangaPopular.value!.isEmpty) {
       resetPageData();
     } else {
@@ -39,23 +64,28 @@ class AnilistMangaScreen extends BaseMangaScreen {
       loadMore.value = true;
       canLoadMore.value = true;
     }
+    if (Anilist.userid == null || Anilist.userid! <= 0) {
+      getUserId();
+    }
     try {
-      await getUserId();
       final list = await Anilist.query!.getMangaList(force: force);
-      trending.value = list["trending"] ?? [];
-      mangaPopular.value = list["popularManga"] ?? [];
-      popularManhwa.value = list["trendingManhwa"] ?? [];
-      popularNovel.value = list["trendingNovel"] ?? [];
-      topRatedManga.value = list["topRated"] ?? [];
-      mostFavManga.value = list["mostFav"] ?? [];
+      _populateFromMap(list);
+      trending.value ??= [];
+      mangaPopular.value ??= [];
+      popularManhwa.value ??= [];
+      popularNovel.value ??= [];
+      topRatedManga.value ??= [];
+      mostFavManga.value ??= [];
     } catch (e) {
-      snackString("AniList API is down or unreachable");
-      trending.value = [];
-      mangaPopular.value = [];
-      popularManhwa.value = [];
-      popularNovel.value = [];
-      topRatedManga.value = [];
-      mostFavManga.value = [];
+      if (mangaPopular.value == null || mangaPopular.value!.isEmpty) {
+        snackString("AniList API is down or unreachable");
+        trending.value = [];
+        mangaPopular.value = [];
+        popularManhwa.value = [];
+        popularNovel.value = [];
+        topRatedManga.value = [];
+        mostFavManga.value = [];
+      }
     }
   }
 

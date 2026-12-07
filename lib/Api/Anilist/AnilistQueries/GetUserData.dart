@@ -3,8 +3,11 @@ part of '../AnilistQueries.dart';
 Future<bool>? _anilistUserDataFuture;
 
 extension on AnilistQueries {
-  Future<bool> _getUserData() async {
-    if (Anilist.isInitialized.value == true) {
+  Future<bool> _getUserData({bool force = false}) async {
+    if (!force &&
+        Anilist.isInitialized.value == true &&
+        Anilist.episodesWatched != null &&
+        Anilist.bg.value.isNotEmpty) {
       return true;
     }
     if (Anilist.token.value.isEmpty) {
@@ -24,7 +27,7 @@ extension on AnilistQueries {
 
   Future<bool> _fetchUserDataInternal() async {
     try {
-      var response = (await executeQuery<ViewerResponse>(_queryUser));
+      var response = (await executeQuery<ViewerResponse>(_queryUser, force: true));
       var user = response?.data?.user;
       if (user == null) return false;
 
@@ -44,7 +47,16 @@ extension on AnilistQueries {
       if (user.avatar?.medium != null && user.avatar!.medium!.isNotEmpty) {
         saveData(PrefName.anilistAvatar, user.avatar!.medium!);
       }
+      if (user.bannerImage != null && user.bannerImage!.isNotEmpty) {
+        saveData(PrefName.anilistBanner, user.bannerImage!);
+      }
       saveData(PrefName.anilistUserId, user.id);
+      if (Anilist.episodesWatched != null) {
+        saveData(PrefName.anilistEpisodesWatched, Anilist.episodesWatched!);
+      }
+      if (Anilist.chapterRead != null) {
+        saveData(PrefName.anilistChaptersRead, Anilist.chapterRead!);
+      }
 
       final options = user.options;
       if (options != null) {

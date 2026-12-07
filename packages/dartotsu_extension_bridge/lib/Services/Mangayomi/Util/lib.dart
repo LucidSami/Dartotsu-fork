@@ -10,6 +10,7 @@ class _CachedService {
   _CachedService(this.service, this.sourceCode);
 }
 
+const int _cachedServiceLimit = 6;
 final _serviceCache = <String, _CachedService>{};
 
 ExtensionService getExtensionService(MSource source) {
@@ -18,15 +19,19 @@ ExtensionService getExtensionService(MSource source) {
     return _createExtensionService(source);
   }
 
-  final cached = _serviceCache[key];
+  final cached = _serviceCache.remove(key);
   if (cached != null && cached.sourceCode == (source.sourceCode ?? '')) {
     cached.service.source = source;
+    _serviceCache[key] = cached;
     return cached.service;
   }
 
   cached?.service.dispose();
   final service = _createExtensionService(source);
   _serviceCache[key] = _CachedService(service, source.sourceCode ?? '');
+  if (_serviceCache.length > _cachedServiceLimit) {
+    _serviceCache.remove(_serviceCache.keys.first)?.service.dispose();
+  }
   return service;
 }
 

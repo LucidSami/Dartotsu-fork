@@ -54,7 +54,10 @@ class JsCheerio {
           result = element.classes.contains(methodArgs[0]);
           break;
         case 'attr':
-          result = element.attributes[methodArgs[0]] ?? '';
+          final attrName = methodArgs[0].toString();
+          result = element.attributes[attrName] ??
+              element.attributes[attrName.toLowerCase()] ??
+              '';
           break;
         case 'setAttr':
           element.attributes[methodArgs[0]] = methodArgs[1];
@@ -146,6 +149,73 @@ class JsCheerio {
         case 'empty':
           element.children.clear();
           break;
+        case 'replaceWith':
+          final content = methodArgs.isNotEmpty ? methodArgs[0] : '';
+          final parent = element.parent;
+          if (parent != null && content != null) {
+            final idx = parent.nodes.indexOf(element);
+            if (idx != -1) {
+              parent.nodes.removeAt(idx);
+              final fragment = parseFragment(content.toString());
+              parent.nodes.insertAll(idx, fragment.nodes);
+            }
+          }
+          break;
+        case 'before':
+          final content = methodArgs.isNotEmpty ? methodArgs[0] : '';
+          final parent = element.parent;
+          if (parent != null && content != null) {
+            final idx = parent.nodes.indexOf(element);
+            if (idx != -1) {
+              final fragment = parseFragment(content.toString());
+              parent.nodes.insertAll(idx, fragment.nodes);
+            }
+          }
+          break;
+        case 'after':
+          final content = methodArgs.isNotEmpty ? methodArgs[0] : '';
+          final parent = element.parent;
+          if (parent != null && content != null) {
+            final idx = parent.nodes.indexOf(element);
+            if (idx != -1) {
+              final fragment = parseFragment(content.toString());
+              parent.nodes.insertAll(idx + 1, fragment.nodes);
+            }
+          }
+          break;
+        case 'matches':
+          final selector =
+              methodArgs.isNotEmpty ? methodArgs[0].toString() : '';
+          try {
+            final parent = element.parent;
+            if (parent != null) {
+              final matches = parent.select(selector) ?? [];
+              result = matches.contains(element);
+            } else {
+              result = false;
+            }
+          } catch (_) {
+            result = false;
+          }
+          break;
+        case 'clone':
+          final clone = element.clone(true);
+          _elementKey++;
+          _elements[_elementKey] = clone;
+          result = _elementKey;
+          break;
+        case 'siblings':
+          final parent = element.parent;
+          final sibs =
+              parent?.children.where((c) => c != element).toList() ?? [];
+          final keys = <int>[];
+          for (var s in sibs) {
+            _elementKey++;
+            _elements[_elementKey] = s;
+            keys.add(_elementKey);
+          }
+          result = jsonEncode(keys);
+          break;
         case 'remove':
           element.remove();
           break;
@@ -181,8 +251,23 @@ class Element {
 
   append(html) { this._call("append", [html]); return this; }
   prepend(html) { this._call("prepend", [html]); return this; }
+  replaceWith(content) { this._call("replaceWith", [content]); return this; }
+  before(content) { this._call("before", [content]); return this; }
+  after(content) { this._call("after", [content]); return this; }
+  wrap(html) { return this; }
+  unwrap() { return this; }
   empty() { this._call("empty"); return this; }
   remove() { this._call("remove"); return this; }
+  clone() {
+    const key = this._call("clone");
+    return key ? new Element(key) : new Stub();
+  }
+  siblings() {
+    const raw = this._call("siblings");
+    const keys = raw ? JSON.parse(raw) : [];
+    return new ElementCollection(keys.map(k => new Element(k)));
+  }
+  eq(index) { return index === 0 ? this : new Stub(); }
 
   children() {
     const keys = JSON.parse(this._call("children"));
@@ -335,14 +420,94 @@ class ElementCollection {
     return this;
   }
 
+  replaceWith(content) {
+    this.elements.forEach(el => el && el.replaceWith && el.replaceWith(content));
+    return this;
+  }
+
+  before(content) {
+    this.elements.forEach(el => el && el.before && el.before(content));
+    return this;
+  }
+
+  after(content) {
+    this.elements.forEach(el => el && el.after && el.after(content));
+    return this;
+  }
+
+  wrap(html) {
+    return this;
+  }
+
+  unwrap() {
+    return this;
+  }
+
   empty() {
     this.elements.forEach(el => el && el.empty && el.empty());
     return this;
   }
 
-  remove() {
-    this.elements.forEach(el => el && el.remove && el.remove());
+  remove(selector) {
+    if (selector) {
+      this.find(selector).remove();
+    } else {
+      this.elements.forEach(el => el && el.remove && el.remove());
+    }
     return this;
+  }
+
+  clone() {
+    return new ElementCollection(this.elements.map(el => el.clone()));
+  }
+
+  siblings() {
+    const found = [];
+    for (const el of this.elements) {
+      if (el && typeof el._call === 'function') {
+        try {
+          const keys = JSON.parse(el._call("siblings"));
+          if (Array.isArray(keys)) {
+            for (const k of keys) found.push(new Element(k));
+          }
+        } catch (_) {}
+      }
+    }
+    return new ElementCollection(found);
+  }
+
+  contents() {
+    return this.children();
+  }
+
+  not(selector) {
+    if (typeof selector === "string") {
+      return new ElementCollection(this.elements.filter(el => {
+        try {
+          return !el._call("matches", [selector]);
+        } catch (_) {
+          return true;
+        }
+      }));
+    } else if (typeof selector === "function") {
+      return new ElementCollection(this.elements.filter((el, i) => !selector.call(el, i, el)));
+    }
+    return this;
+  }
+
+  is(selector) {
+    if (typeof selector === "string") {
+      return this.elements.some(el => {
+        try {
+          return !!el._call("matches", [selector]);
+        } catch (_) {
+          return false;
+        }
+      });
+    } else if (typeof selector === "function") {
+      return this.elements.some((el, i) => !!selector.call(el, i, el));
+    }
+    return false;
   }
 
   find(selector) {
@@ -521,5 +686,10 @@ function load(html) {
   return $;
 }
   ''');
+  }
+
+  void dispose() {
+    _elements.clear();
+    _elementKey = 0;
   }
 }

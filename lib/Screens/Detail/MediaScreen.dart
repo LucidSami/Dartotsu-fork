@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
+import '../../Api/Anilist/Anilist.dart';
 import '../../DataClass/Media.dart';
 import '../../Functions/Function.dart';
 import '../../Preferences/PrefManager.dart';
@@ -43,12 +44,16 @@ class MediaInfoPageState extends State<MediaInfoPage> {
   late Media mediaData;
 
   late Worker reload;
+  bool _togglingFav = false;
 
   ThemeData? customTheme;
 
   @override
   void initState() {
-    var service = context.currentService(listen: false);
+    var service = MediaService.serviceForMedia(
+      widget.mediaData,
+      context.currentService(listen: false),
+    );
     _viewModel = Get.put(
       MediaPageViewModel(),
       tag: "${widget.mediaData.id.toString()}-${service.getName}",
@@ -203,7 +208,10 @@ class MediaInfoPageState extends State<MediaInfoPage> {
   @override
   Widget build(BuildContext context) {
     final themeNotifier = Provider.of<ThemeNotifier>(context);
-    final service = context.currentService();
+    final service = MediaService.serviceForMedia(
+      mediaData,
+      context.currentService(),
+    );
     return Theme(
       data: customTheme ?? Theme.of(context),
       child: AnimatedContainer(
@@ -374,12 +382,44 @@ class MediaInfoPageState extends State<MediaInfoPage> {
   Widget _buildFavoriteButton() {
     return IconButton(
       icon: mediaData.isFav
-          ? const Icon(Icons.favorite)
+          ? Icon(Icons.favorite, color: Theme.of(context).colorScheme.primary)
           : const Icon(Icons.favorite_border),
       iconSize: 32,
-      onPressed: () {
-        // Favorite action
-      },
+      onPressed: _togglingFav
+          ? null
+          : () async {
+              if (mediaData.mal) {
+                snackString('Favorites are only supported on AniList');
+                return;
+              }
+              if (Anilist.userid == null || Anilist.token.value.isEmpty) {
+                snackString('Log in with AniList to favorite entries');
+                return;
+              }
+              final prev = mediaData.isFav;
+              setState(() {
+                _togglingFav = true;
+                mediaData.isFav = !prev;
+              });
+              final ok =
+                  await Anilist.mutations?.toggleFavourite(mediaData) ?? false;
+              if (!mounted) return;
+              setState(() {
+                _togglingFav = false;
+                if (!ok) {
+                  mediaData.isFav = prev;
+                }
+              });
+              if (ok) {
+                snackString(
+                  mediaData.isFav
+                      ? 'Added to favorites'
+                      : 'Removed from favorites',
+                );
+              } else {
+                snackString('Failed to update favorite');
+              }
+            },
     );
   }
 
@@ -407,21 +447,30 @@ class MediaInfoPageState extends State<MediaInfoPage> {
       child: Stack(
         children: [
           if (!themeNotifier.useGlassMode) ...[
-            cachedNetworkImage(
-              imageUrl: mediaData.banner ?? mediaData.cover ?? '',
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: 384 + (0.statusBar() * 2),
-            ),
-            Container(
-              width: double.infinity,
-              height: 384 + (0.statusBar() * 2),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: gradientColors,
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
+            GestureDetector(
+              onTap: () => _showImagePreview(
+                mediaData.banner ?? mediaData.cover,
+              ),
+              child: Stack(
+                children: [
+                  cachedNetworkImage(
+                    imageUrl: mediaData.banner ?? mediaData.cover ?? '',
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: 384 + (0.statusBar() * 2),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    height: 384 + (0.statusBar() * 2),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: gradientColors,
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -468,18 +517,58 @@ class MediaInfoPageState extends State<MediaInfoPage> {
     );
   }
 
+  void _showImagePreview(String? imageUrl) {
+    if (imageUrl == null || imageUrl.isEmpty) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: cachedNetworkImage(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCoverImage() {
-    return Hero(
-      tag: widget.tag,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16.0),
-        child: cachedNetworkImage(
-          imageUrl: mediaData.cover ?? '',
-          fit: BoxFit.cover,
-          width: 108,
-          height: 160,
-          placeholder: (context, url) =>
-              Container(color: Colors.white12, width: 108, height: 160),
+    return GestureDetector(
+      onTap: () => _showImagePreview(mediaData.cover),
+      child: Hero(
+        tag: widget.tag,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16.0),
+          child: cachedNetworkImage(
+            imageUrl: mediaData.cover ?? '',
+            fit: BoxFit.cover,
+            width: 108,
+            height: 160,
+            placeholder: (context, url) =>
+                Container(color: Colors.white12, width: 108, height: 160),
+          ),
         ),
       ),
     );
@@ -500,14 +589,18 @@ class MediaInfoPageState extends State<MediaInfoPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 92),
-                  Text(
-                    mediaData.userPreferredName,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      overflow: TextOverflow.ellipsis,
+                  GestureDetector(
+                    onLongPress: () =>
+                        copyToClipboard(mediaData.userPreferredName),
+                    child: Text(
+                      mediaData.userPreferredName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      maxLines: 3,
                     ),
-                    maxLines: 3,
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -537,9 +630,10 @@ class MediaInfoPageState extends State<MediaInfoPage> {
       height: 48,
       child: OutlinedButton(
         onPressed: () => loaded
-            ? context
-                  .currentService(listen: false)
-                  .listEditor(context, mediaData)
+            ? MediaService.serviceForMedia(
+                mediaData,
+                context.currentService(listen: false),
+              ).listEditor(context, mediaData)
             : null,
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.all(8.0),

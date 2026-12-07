@@ -89,6 +89,15 @@ Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
       'my_list_status': instance.myListStatus,
       'num_episodes': instance.numEpisodes,
       'num_chapters': instance.numChapters,
+      'source': instance.source,
+      'average_episode_duration': instance.averageEpisodeDuration,
+      'start_season': instance.startSeason,
+      'studios': instance.studios,
+      'authors': instance.authors,
+      'num_favorites': instance.numFavorites,
+      'statistics': instance.statistics,
+      'opening_themes': instance.openingThemes,
+      'ending_themes': instance.endingThemes,
     };
 
 // ignore: unused_element

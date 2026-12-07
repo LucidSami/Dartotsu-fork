@@ -145,9 +145,14 @@ class CloudStreamExtensions extends Extension {
       for (final e in rawList) {
         final map = Map<String, dynamic>.from(e as Map);
         final internalName = (map['internalName'] ?? map['name'] ?? '').toString();
+        final normAlphaNum =
+            internalName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
         final norm = internalName.toLowerCase();
 
-        var metaStr = getVal<String>('cs_meta_$norm');
+        var metaStr = getVal<String>('cs_meta_$normAlphaNum');
+        if (metaStr == null || metaStr.isEmpty) {
+          metaStr = getVal<String>('cs_meta_$norm');
+        }
         if (metaStr == null || metaStr.isEmpty) {
           metaStr = getVal<String>('cs_meta_$internalName');
         }
@@ -251,10 +256,10 @@ class CloudStreamExtensions extends Extension {
       throw Exception("Invalid CloudStream repository");
     }
 
-    final parsed = await compute(_parseExtensions, (res.body, repoUrl, type));
+    final parsed = await compute(_parseExtensions, (res.body, inputUrl, type));
     final repo = Repo(
-      name: repoNameFromUrl(repoUrl),
-      url: repoUrl,
+      name: repoNameFromUrl(inputUrl),
+      url: inputUrl,
       extensions: parsed.length.toString(),
     );
 

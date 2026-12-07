@@ -7,6 +7,19 @@ extension GetReviews on AnilistQueries {
     int perPage = 20,
     String sort = "SCORE_DESC",
   }) async {
+    final cacheKey = 'anilist_reviews_${mediaId}_p${page}_pp${perPage}_$sort';
+    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(cacheKey);
+    if (cached != null) {
+      try {
+        final list = (cached['reviews'] as List<dynamic>?)
+                ?.map((item) => Review.fromJson(item as Map<String, dynamic>))
+                .toList() ??
+            <Review>[];
+        final hasNext = cached['hasNextPage'] as bool? ?? false;
+        return (reviews: list, hasNextPage: hasNext);
+      } catch (_) {}
+    }
+
     final query = """
 query (\$page: Int, \$mediaId: Int, \$perPage: Int) {
   Page(page: \$page, perPage: \$perPage) {
@@ -85,6 +98,17 @@ query (\$page: Int, \$mediaId: Int, \$perPage: Int) {
           );
         }
       }
+
+      try {
+        ApiCacheManager.instance.set(
+          cacheKey,
+          {
+            'reviews': reviews.map((r) => r.toJson()).toList(),
+            'hasNextPage': hasNext,
+          },
+          ttl: const Duration(hours: 6),
+        );
+      } catch (_) {}
 
       return (reviews: reviews, hasNextPage: hasNext);
     } catch (e) {

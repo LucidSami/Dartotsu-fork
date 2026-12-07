@@ -22,8 +22,12 @@ import 'ProtoReader.dart';
 /// Normalises `repoUrl` to its `index.min.json` endpoint, tolerating a trailing
 /// slash or an URL that already points at the index.
 String tachiyomiIndexUrl(String repoUrl) {
+  final lower = repoUrl.toLowerCase();
   // Already an index endpoint (JSON or protobuf) — leave it alone.
-  if (repoUrl.endsWith('index.min.json') || repoUrl.endsWith('.pb')) {
+  if (lower.endsWith('index.min.json') ||
+      lower.endsWith('index.json') ||
+      lower.endsWith('.pb') ||
+      lower.endsWith('.pb.gz')) {
     return repoUrl;
   }
   final trimmed = repoUrl.replaceAll(RegExp(r'/+$'), '');
@@ -236,7 +240,10 @@ List<T> parseTachiyomiRepoIndex<T extends Source>({
             apkName: apkName,
             lang: map['lang'] as String?,
             version: map['version']?.toString(),
-            isNsfw: map['nsfw'] == 1,
+            isNsfw: map['nsfw'] == 1 ||
+                map['nsfw'] == true ||
+                map['isNsfw'] == true ||
+                map['isNsfw'] == 1,
             itemType: detectedType!,
             repo: repoUrl,
             iconUrl: '$baseIconUrl/icon/${map['pkg']}.png',
@@ -340,16 +347,13 @@ enum RepoIndexFormat {
 
 /// Picks the index format from the URL. Anything ending in `.pb` is protobuf;
 /// everything else keeps the legacy JSON behaviour.
-RepoIndexFormat tachiyomiIndexFormat(String url) =>
-    url.endsWith('.pb') ? RepoIndexFormat.protobuf : RepoIndexFormat.json;
+RepoIndexFormat tachiyomiIndexFormat(String url) {
+  final lower = url.toLowerCase();
+  return (lower.endsWith('.pb') || lower.endsWith('.pb.gz'))
+      ? RepoIndexFormat.protobuf
+      : RepoIndexFormat.json;
+}
 
-/// Decodes raw index [body] bytes into concrete sources, dispatching on the
-/// wire format ([tachiyomiIndexFormat]) so callers don't have to.
-///
-/// Every Tachiyomi-style backend's `static _parseExtensions` (the function it
-/// hands to `compute()`) was a byte-identical JSON-vs-protobuf `if` around
-/// [parseTachiyomiRepoIndex] / [parseTachiyomiPbIndex]; they now just forward
-/// their [prefixes] and [factory] here. Safe to call inside `compute()`.
 List<T> parseTachiyomiIndexBytes<T extends Source>(
   Uint8List body,
   String repoUrl,
@@ -357,16 +361,19 @@ List<T> parseTachiyomiIndexBytes<T extends Source>(
   required Map<String, ItemType> prefixes,
   required T Function(TachiyomiRepoEntry entry) factory,
 }) {
-  if (tachiyomiIndexFormat(repoUrl) == RepoIndexFormat.protobuf) {
+  final unzipped = _gunzipIfNeeded(body);
+  final looksLikeJson = unzipped.isNotEmpty &&
+      (unzipped.first == 0x5b /* '[' */ || unzipped.first == 0x7b /* '{' */);
+  if (!looksLikeJson && tachiyomiIndexFormat(repoUrl) == RepoIndexFormat.protobuf) {
     return parseTachiyomiPbIndex<T>(
-      body: body,
+      body: unzipped,
       repoUrl: repoUrl,
       targetType: targetType,
       factory: factory,
     );
   }
   return parseTachiyomiRepoIndex<T>(
-    body: utf8.decode(body, allowMalformed: true),
+    body: utf8.decode(unzipped, allowMalformed: true),
     repoUrl: repoUrl,
     targetType: targetType,
     prefixes: prefixes,
@@ -525,6 +532,16 @@ Future<RepoIndexResponse> fetchTachiyomiRepoIndex(
   try {
     final res = await client.get(Uri.parse(primary)).timeout(timeout);
     if (res.statusCode == 200) {
+      if (tachiyomiIndexFormat(primary) == RepoIndexFormat.protobuf) {
+        final nestedUrl = tachiyomiPbExtensionListUrl(res.bodyBytes);
+        if (nestedUrl != null && nestedUrl.isNotEmpty) {
+          final resolvedNested = Uri.parse(primary).resolve(nestedUrl).toString();
+          final nestedRes = await client.get(Uri.parse(resolvedNested)).timeout(timeout);
+          if (nestedRes.statusCode == 200) {
+            return (body: nestedRes.bodyBytes, url: resolvedNested);
+          }
+        }
+      }
       if (primary.endsWith('index.min.json') && res.bodyBytes.length < 5000) {
         final text = utf8.decode(res.bodyBytes, allowMalformed: true);
         if (text.contains('eu.kanade.tachiyomi.extension.all.keiyoushi') ||
@@ -647,7 +664,9 @@ mixin TachiyomiRepoBackend on Extension {
 
         final repo = Repo(
           name: repoNameFromUrl(repoUrl),
-          url: index.url.endsWith('.pb') ? index.url : normalizedUrl,
+          url: tachiyomiIndexFormat(index.url) == RepoIndexFormat.protobuf
+              ? index.url
+              : normalizedUrl,
           extensions: parsed.length.toString(),
         );
         final updatedRepos = List<Repo>.from(repos)..add(repo);

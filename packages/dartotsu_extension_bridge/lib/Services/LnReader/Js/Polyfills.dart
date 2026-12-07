@@ -10,6 +10,39 @@ globalThis.global = globalThis;
 globalThis.window = globalThis;
 globalThis.self = globalThis;
 
+if (typeof btoa === 'undefined') {
+  globalThis.btoa = function(str) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    var encoded = '';
+    var c1, c2, c3, e1, e2, e3, e4;
+    for (var i = 0; i < str.length;) {
+      c1 = str.charCodeAt(i++);
+      c2 = str.charCodeAt(i++);
+      c3 = str.charCodeAt(i++);
+      e1 = c1 >> 2;
+      e2 = ((c1 & 3) << 4) | (c2 >> 4);
+      e3 = ((c2 & 15) << 2) | (c3 >> 6);
+      e4 = c3 & 63;
+      if (isNaN(c2)) { e3 = e4 = 64; }
+      else if (isNaN(c3)) { e4 = 64; }
+      encoded += chars.charAt(e1) + chars.charAt(e2) + chars.charAt(e3) + chars.charAt(e4);
+    }
+    return encoded;
+  };
+}
+
+if (typeof atob === 'undefined') {
+  globalThis.atob = function(input) {
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    var str = String(input).replace(/=+\$/, '');
+    var output = '';
+    for (var bc = 0, bs = 0, buffer, idx = 0; buffer = str.charAt(idx++); ~buffer && (bs = bc % 4 ? bs * 64 + buffer : buffer, bc++ % 4) ? output += String.fromCharCode(255 & bs >> (-2 * bc & 6)) : 0) {
+      buffer = chars.indexOf(buffer);
+    }
+    return output;
+  };
+}
+
 function FormData() {
   this._data = [];
   this.params = {};

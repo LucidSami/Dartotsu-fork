@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:dartotsu/DataClass/Media.dart';
 import 'package:dartotsu/Functions/Function.dart';
 import 'package:dartotsu/Functions/string_extensions.dart';
 import 'package:dartotsu/Services/Api/Mutations.dart';
 import 'package:flutter/cupertino.dart';
+import '../../Preferences/PrefManager.dart';
 import '../../Services/ApiCacheManager.dart';
 
 import 'Anilist.dart';
@@ -14,6 +17,8 @@ part 'AnilistMutations/DeleteFromList.dart';
 part 'AnilistMutations/SetProgress.dart';
 
 part 'AnilistMutations/SetUserList.dart';
+
+part 'AnilistMutations/ToggleFavourite.dart';
 
 class AnilistMutations extends Mutations {
   final Future<T?> Function<T>(
@@ -30,17 +35,34 @@ class AnilistMutations extends Mutations {
   Future<void> editList(Media media, {List<String>? customList}) async {
     ApiCacheManager.instance.invalidate('anilist_home_page');
     await _editList(media, customList: customList);
+    Refresh.activity[RefreshId.Anilist.homePage]?.value = true;
+    Refresh.activity[RefreshId.Anilist.homePage]?.refresh();
+    Refresh.activity[media.id]?.value = true;
+    Refresh.activity[media.id]?.refresh();
   }
 
   @override
   Future<void> deleteFromList(Media media) async {
     ApiCacheManager.instance.invalidate('anilist_home_page');
     await _deleteFromList(media);
+    Refresh.activity[RefreshId.Anilist.homePage]?.value = true;
+    Refresh.activity[RefreshId.Anilist.homePage]?.refresh();
+    Refresh.activity[media.id]?.value = true;
+    Refresh.activity[media.id]?.refresh();
   }
 
   @override
   Future<void> setProgress(Media media, String episode) async {
     ApiCacheManager.instance.invalidate('anilist_home_page');
     await _setProgress(media, episode);
+    Refresh.activity[RefreshId.Anilist.homePage]?.value = true;
+    Refresh.activity[RefreshId.Anilist.homePage]?.refresh();
+    Refresh.activity[media.id]?.value = true;
+    Refresh.activity[media.id]?.refresh();
+  }
+
+  @override
+  Future<bool> toggleFavourite(Media media) async {
+    return await _toggleFavourite(media);
   }
 }

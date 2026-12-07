@@ -63,6 +63,8 @@ class Media {
   bool? isRecommendationBlocked;
   bool? isReviewBlocked;
   String? modNotes;
+  List<MediaRanking>? rankings;
+  MediaStats? stats;
 
   Media({
     required this.id,
@@ -116,6 +118,8 @@ class Media {
     this.isRecommendationBlocked,
     this.isReviewBlocked,
     this.modNotes,
+    this.rankings,
+    this.stats,
   });
 
   factory Media.fromJson(Map<String, dynamic> json) => _$MediaFromJson(json);
@@ -671,4 +675,111 @@ class Author {
     this.yearMedia,
     this.character,
   });
+}
+
+class MediaRanking {
+  int? id;
+  int? rank;
+  String? type;
+  String? format;
+  int? year;
+  String? season;
+  bool? allTime;
+  String? context;
+
+  MediaRanking({
+    this.id,
+    this.rank,
+    this.type,
+    this.format,
+    this.year,
+    this.season,
+    this.allTime,
+    this.context,
+  });
+
+  factory MediaRanking.fromJson(Map<String, dynamic> json) => MediaRanking(
+        id: (json['id'] as num?)?.toInt(),
+        rank: (json['rank'] as num?)?.toInt(),
+        type: json['type'] as String?,
+        format: json['format'] as String?,
+        year: (json['year'] as num?)?.toInt(),
+        season: json['season'] as String?,
+        allTime: json['allTime'] as bool?,
+        context: json['context'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'rank': rank,
+        'type': type,
+        'format': format,
+        'year': year,
+        'season': season,
+        'allTime': allTime,
+        'context': context,
+      };
+}
+
+class ScoreDistribution {
+  int? score;
+  int? amount;
+
+  ScoreDistribution({this.score, this.amount});
+
+  factory ScoreDistribution.fromJson(Map<String, dynamic> json) =>
+      ScoreDistribution(
+        score: (json['score'] as num?)?.toInt(),
+        amount: (json['amount'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'score': score,
+        'amount': amount,
+      };
+}
+
+class StatusDistribution {
+  String? status;
+  int? amount;
+
+  StatusDistribution({this.status, this.amount});
+
+  factory StatusDistribution.fromJson(Map<String, dynamic> json) =>
+      StatusDistribution(
+        status: json['status'] as String?,
+        amount: (json['amount'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'status': status,
+        'amount': amount,
+      };
+}
+
+class MediaStats {
+  List<ScoreDistribution>? scoreDistribution;
+  List<StatusDistribution>? statusDistribution;
+
+  MediaStats({
+    this.scoreDistribution,
+    this.statusDistribution,
+  });
+
+  factory MediaStats.fromJson(Map<String, dynamic> json) => MediaStats(
+        scoreDistribution: (json['scoreDistribution'] as List<dynamic>?)
+            ?.map((e) => ScoreDistribution.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        statusDistribution: (json['statusDistribution'] as List<dynamic>?)
+            ?.map(
+                (e) => StatusDistribution.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'scoreDistribution':
+            scoreDistribution?.map((e) => e.toJson()).toList(),
+        'statusDistribution':
+            statusDistribution?.map((e) => e.toJson()).toList(),
+      };
 }

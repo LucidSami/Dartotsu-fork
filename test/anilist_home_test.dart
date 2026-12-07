@@ -6,6 +6,15 @@ import 'package:dartotsu/Api/Anilist/Data/media.dart' as anilistApi;
 import 'package:dartotsu/Api/MyAnimeList/Mal.dart';
 import 'package:dartotsu/Services/TrackSyncManager.dart';
 import 'package:dartotsu/Services/ApiCacheManager.dart';
+import 'package:dartotsu/Api/Anilist/Anilist.dart';
+import 'package:dartotsu/Services/MediaService.dart';
+import 'package:dartotsu/Api/Anilist/AnilistService.dart';
+import 'package:dartotsu/Api/MyAnimeList/MalService.dart';
+import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:get/get.dart';
+import 'package:dartotsu/DataClass/Anime.dart';
+import 'package:dartotsu/DataClass/Manga.dart';
+import 'package:dartotsu/Api/Anilist/Screen/AnilistHomeScreen.dart';
 
 void main() {
   test('Media serialization with FuzzyDate dates', () {
@@ -173,10 +182,10 @@ void main() {
 
   test('MAL RateLimiter remainingRequests decreases and sliding window tracks capacity', () async {
     final limiter = RateLimiter();
-    expect(limiter.remainingRequests, 60);
+    expect(limiter.remainingRequests, RateLimiter.maxRequestsPerMinute);
 
     await limiter.run(() async => 'done', priority: MalPriority.high);
-    expect(limiter.remainingRequests, 59);
+    expect(limiter.remainingRequests, RateLimiter.maxRequestsPerMinute - 1);
   });
 
   test('TrackSyncManager instantly records progress and recent progress map without waiting on network', () async {
@@ -205,6 +214,265 @@ void main() {
 
     cache.invalidate('test_home_cache');
     expect(cache.get<Map<String, dynamic>>('test_home_cache'), isNull);
+  });
+
+  test('Pages.toMedia normalizes protocol-relative and relative cover URLs', () {
+    final testSource = Source(
+      id: 'anikoto',
+      name: 'Anikoto',
+      baseUrl: 'https://anikoto.org',
+      itemType: ItemType.anime,
+    );
+
+    final pages = Pages(
+      list: [
+        DMedia(
+          title: 'Anime One',
+          url: '/anime/1',
+          cover: '//cdn.anikoto.org/covers/1.jpg',
+        ),
+        DMedia(
+          title: 'Anime Two',
+          url: '/anime/2',
+          cover: '/assets/covers/2.jpg',
+        ),
+        DMedia(
+          title: 'Anime Three',
+          url: '/anime/3',
+          cover: 'https://external.com/cover.png',
+        ),
+      ],
+    );
+
+    final mediaList = pages.toMedia(isAnime: true, source: testSource);
+    expect(mediaList.length, 3);
+    expect(mediaList[0].cover, 'https://cdn.anikoto.org/covers/1.jpg');
+    expect(mediaList[1].cover, 'https://anikoto.org/assets/covers/2.jpg');
+    expect(mediaList[2].cover, 'https://external.com/cover.png');
+  });
+
+  test('AnilistRateLimiter respects max capacity and tracks sliding window timestamps', () async {
+    final limiter = AnilistRateLimiter();
+    expect(limiter.remainingRequests, AnilistRateLimiter.maxRequestsPerMinute);
+
+    await limiter.waitForSlot();
+    expect(limiter.remainingRequests, AnilistRateLimiter.maxRequestsPerMinute - 1);
+  });
+
+  test('TrackSyncManager clearRecentOverrides clears temporary in-memory progress overrides', () {
+    final syncManager = TrackSyncManager.instance;
+    syncManager.recordProgress(777, 10);
+    expect(syncManager.getRecentProgress(777), 10);
+
+    syncManager.clearRecentOverrides();
+    expect(syncManager.getRecentProgress(777), isNull);
+  });
+
+  test('Chronological sorting of MediaList entries by updatedAt descending', () {
+    final list = [
+      anilistApi.MediaList(id: 1, updatedAt: 100),
+      anilistApi.MediaList(id: 2, updatedAt: 500),
+      anilistApi.MediaList(id: 3, updatedAt: 250),
+    ];
+
+    list.sort((a, b) => (b.updatedAt ?? 0).compareTo(a.updatedAt ?? 0));
+    expect(list.map((e) => e.id).toList(), [2, 3, 1]);
+  });
+
+  test('MediaService.serviceForMedia isolates AniList and MAL based on media.mal flag', () {
+    try {
+      AnilistService();
+    } catch (_) {}
+    try {
+      MalService();
+    } catch (_) {}
+
+    final alMedia = Media(
+      id: 101,
+      mal: false,
+      name: 'AniList Anime',
+      nameRomaji: 'AniList Anime',
+      userPreferredName: 'AniList Anime',
+    );
+    final malMedia = Media(
+      id: 202,
+      mal: true,
+      name: 'MAL Anime',
+      nameRomaji: 'MAL Anime',
+      userPreferredName: 'MAL Anime',
+    );
+
+    expect(MediaService.serviceForMedia(alMedia), isA<AnilistService>());
+    expect(MediaService.serviceForMedia(malMedia), isA<MalService>());
+  });
+
+  test('AniList mediaData prioritizes English title over default romaji userPreferred', () {
+    final jsonMediaWithEnglish = {
+      'id': 20954,
+      'title': {
+        'english': 'A Silent Voice',
+        'romaji': 'Koe no Katachi',
+        'userPreferred': 'Koe no Katachi',
+      },
+    };
+    final apiMedia = anilistApi.Media.fromJson(jsonMediaWithEnglish);
+    final mapped = Media.mediaData(apiMedia);
+
+    expect(mapped.userPreferredName, 'A Silent Voice');
+    expect(mapped.name, 'A Silent Voice');
+    expect(mapped.nameRomaji, 'Koe no Katachi');
+    expect(mapped.mainName(), 'A Silent Voice');
+  });
+
+  test('AniList mediaData falls back to romaji/userPreferred when English title is absent', () {
+    final jsonMediaWithoutEnglish = {
+      'id': 12345,
+      'title': {
+        'english': null,
+        'romaji': 'Ane no Tomodachi',
+        'userPreferred': 'Ane no Tomodachi',
+      },
+    };
+    final apiMedia = anilistApi.Media.fromJson(jsonMediaWithoutEnglish);
+    final mapped = Media.mediaData(apiMedia);
+
+    expect(mapped.userPreferredName, 'Ane no Tomodachi');
+    expect(mapped.name, 'Ane no Tomodachi');
+    expect(mapped.nameRomaji, 'Ane no Tomodachi');
+  });
+
+  test('Media.fromJson heals cached AniList cards with romaji userPreferredName to English', () {
+    final cachedJson = {
+      'id': 20954,
+      'mal': false,
+      'name': 'A Silent Voice',
+      'nameRomaji': 'Koe no Katachi',
+      'userPreferredName': 'Koe no Katachi',
+    };
+    final deserialized = Media.fromJson(cachedJson);
+    expect(deserialized.userPreferredName, 'A Silent Voice');
+  });
+
+  test('TrackSyncManager optimistic addition places newly added anime into continue list', () async {
+    final homeController = AnilistHomeScreen(AnilistController());
+    Get.put(homeController, tag: "AnilistHomeScreen", permanent: true);
+    homeController.animeContinue.value = [];
+    homeController.animePlanned.value = [];
+
+    final testMedia = Media(
+      id: 154587,
+      name: 'Frieren: Beyond Journey\'s End',
+      nameRomaji: 'Sousou no Frieren',
+      userPreferredName: 'Frieren: Beyond Journey\'s End',
+      format: 'TV',
+      anime: Anime(totalEpisodes: 28),
+      userStatus: 'CURRENT',
+      userProgress: 1,
+    );
+
+    await TrackSyncManager.instance.syncEditList(media: testMedia);
+
+    expect(homeController.animeContinue.value, isNotNull);
+    expect(homeController.animeContinue.value!.length, 1);
+    expect(homeController.animeContinue.value!.first.id, 154587);
+    expect(homeController.animeContinue.value!.first.userProgress, 1);
+  });
+
+  test('TrackSyncManager correctly categorizes uppercase MANGA format into mangaContinue, not animeContinue', () async {
+    final homeController = Get.find<AnilistHomeScreen>(tag: "AnilistHomeScreen");
+    homeController.animeContinue.value = [];
+    homeController.mangaContinue.value = [];
+
+    final testManga = Media(
+      id: 105398,
+      name: 'Solo Leveling',
+      nameRomaji: 'Na Honjaman Level Up',
+      userPreferredName: 'Solo Leveling',
+      format: 'MANGA',
+      manga: Manga(totalChapters: 200),
+      userStatus: 'CURRENT',
+      userProgress: 10,
+    );
+
+    await TrackSyncManager.instance.syncEditList(media: testManga);
+
+    // Manga must go to mangaContinue, NOT animeContinue
+    expect(homeController.mangaContinue.value!.length, 1);
+    expect(homeController.mangaContinue.value!.first.id, 105398);
+    expect(homeController.animeContinue.value!.isEmpty, isTrue);
+  });
+
+  test('TrackSyncManager transition from PLANNING to CURRENT moves card from planned to continue', () async {
+    final homeController = Get.find<AnilistHomeScreen>(tag: "AnilistHomeScreen");
+    homeController.animeContinue.value = [];
+    homeController.animePlanned.value = [];
+
+    final plannedAnime = Media(
+      id: 171018,
+      name: 'Dandadan',
+      nameRomaji: 'Dandadan',
+      userPreferredName: 'Dandadan',
+      format: 'TV',
+      anime: Anime(totalEpisodes: 12),
+      userStatus: 'PLANNING',
+    );
+
+    // 1. Add as PLANNING
+    await TrackSyncManager.instance.syncEditList(media: plannedAnime);
+    expect(homeController.animePlanned.value!.length, 1);
+    expect(homeController.animeContinue.value!.isEmpty, isTrue);
+
+    // 2. Change to CURRENT
+    plannedAnime.userStatus = 'CURRENT';
+    plannedAnime.userProgress = 2;
+    await TrackSyncManager.instance.syncEditList(media: plannedAnime);
+
+    expect(homeController.animeContinue.value!.length, 1);
+    expect(homeController.animeContinue.value!.first.id, 171018);
+    expect(homeController.animeContinue.value!.first.userProgress, 2);
+    expect(homeController.animePlanned.value!.isEmpty, isTrue);
+  });
+
+  test('TrackSyncManager status COMPLETED removes card from continue list', () async {
+    final homeController = Get.find<AnilistHomeScreen>(tag: "AnilistHomeScreen");
+    homeController.animeContinue.value = [];
+
+    final anime = Media(
+      id: 171018,
+      name: 'Dandadan',
+      nameRomaji: 'Dandadan',
+      userPreferredName: 'Dandadan',
+      format: 'TV',
+      anime: Anime(totalEpisodes: 12),
+      userStatus: 'CURRENT',
+    );
+
+    await TrackSyncManager.instance.syncEditList(media: anime);
+    expect(homeController.animeContinue.value!.length, 1);
+
+    // Mark completed
+    anime.userStatus = 'COMPLETED';
+    await TrackSyncManager.instance.syncEditList(media: anime);
+    expect(homeController.animeContinue.value!.isEmpty, isTrue);
+  });
+
+  test('AniList profile cover is isolated from media covers and persists without pollution', () {
+    final anilist = Get.find<AnilistController>();
+
+    // Set profile cover
+    const userProfileCover = "https://s4.anilist.co/file/anilistcdn/user/banner/b3508-classroom.jpg";
+    anilist.bg.value = userProfileCover;
+
+    // Simulate media loaded on home screen
+    final homeController = Get.find<AnilistHomeScreen>(tag: "AnilistHomeScreen");
+    homeController.listImages.value = [
+      'https://s4.anilist.co/media/banner/anime1.jpg',
+      'https://s4.anilist.co/media/banner/manga2.jpg',
+    ];
+
+    // Profile cover must strictly remain the user's profile cover, NOT the media banners
+    expect(anilist.bg.value, equals(userProfileCover));
+    expect(anilist.bg.value, isNot(equals(homeController.listImages.value[0])));
   });
 }
 

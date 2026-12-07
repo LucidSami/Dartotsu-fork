@@ -241,12 +241,25 @@ class _ErrorScreenState extends State<ErrorScreen> {
 
 bool _errorScreenOpen = false;
 
+bool isBenignPlatformError(Object error) {
+  final str = error.toString().toLowerCase();
+  return str.contains('no active stream to cancel') ||
+      str.contains('while de-activating platform stream');
+}
+
 void handleError(
   Object error,
   StackTrace? stack, {
   String? other,
   bool softCrash = false,
 }) {
+  if (isBenignPlatformError(error) ||
+      (other != null && isBenignPlatformError(other))) {
+    logger('Ignored benign platform stream teardown error: $error',
+        logLevel: LogLevel.warning);
+    return;
+  }
+
   logger('$error: \n$stack', logLevel: LogLevel.error);
 
   final nav = Get.key.currentState;

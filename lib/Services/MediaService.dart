@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:dartotsu/Services/Screens/BaseLoginScreen.dart';
 import 'package:flutter/material.dart';
 
@@ -37,6 +38,17 @@ abstract class MediaService {
       ];
 
   static List<MediaService> get allServices => List.unmodifiable(_instances);
+
+  static MediaService serviceForMedia(Media media, [MediaService? fallback]) {
+    if (media.mal) {
+      final mal = _instances.firstWhereOrNull((s) => s is MalService);
+      if (mal != null) return mal;
+    } else {
+      final anilist = _instances.firstWhereOrNull((s) => s is AnilistService);
+      if (anilist != null) return anilist;
+    }
+    return fallback ?? _instances.first;
+  }
 
   String get iconPath;
 

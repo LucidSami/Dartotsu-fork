@@ -17,7 +17,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
 import 'package:isar_community/isar.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
@@ -52,9 +51,14 @@ void main(List<String> args) async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
-      PaintingBinding.instance.imageCache.maximumSize = 500;
-      PaintingBinding.instance.imageCache.maximumSizeBytes = 150 * 1024 * 1024;
+      PaintingBinding.instance.imageCache.maximumSize = 250;
+      PaintingBinding.instance.imageCache.maximumSizeBytes = 100 * 1024 * 1024;
       FlutterError.onError = (FlutterErrorDetails details) {
+        if (isBenignPlatformError(details.exception) ||
+            isBenignPlatformError(details.toString())) {
+          debugPrint('Ignored benign platform error: ${details.exception}');
+          return;
+        }
         FlutterError.presentError(details);
         handleError(
           details.exception,
@@ -64,6 +68,10 @@ void main(List<String> args) async {
         );
       };
       PlatformDispatcher.instance.onError = (error, stack) {
+        if (isBenignPlatformError(error)) {
+          debugPrint('Ignored benign platform error: $error');
+          return true;
+        }
         handleError(error, stack);
         return true;
       };
@@ -123,11 +131,7 @@ Future init() async {
   TypeFactory.init();
 
   MediaKit.ensureInitialized();
-  initializeDateFormatting();
-  final supportedLocales = DateFormat.allLocalesWithSymbols();
-  for (var locale in supportedLocales) {
-    initializeDateFormatting(locale);
-  }
+  await initializeDateFormatting();
 
   initDeepLinkListener();
   initIntentListener();

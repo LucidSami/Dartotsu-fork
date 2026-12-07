@@ -25,6 +25,7 @@ class JsExtensionService implements ExtensionService {
   @override
   late MSource source;
   bool _isInitialized = false;
+  late JsDomSelector _jsDomSelector;
 
   JsExtensionService(this.source);
 
@@ -32,7 +33,7 @@ class JsExtensionService implements ExtensionService {
     if (_isInitialized) return;
     runtime = getJavascriptRuntime();
     JsHttpClient(runtime).init();
-    JsDomSelector(runtime).init();
+    _jsDomSelector = JsDomSelector(runtime)..init();
     JsVideosExtractors(runtime).init();
     JsUtils(runtime).init();
     final jsPreferences = JsPreferences(runtime, source);
@@ -360,6 +361,7 @@ var extention = new DefaultExtension();
   void dispose() {
     if (_disposed || !_isInitialized) return;
     _disposed = true;
+    _jsDomSelector.dispose();
     runtime.dispose();
   }
 }

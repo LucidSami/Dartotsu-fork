@@ -3,7 +3,7 @@ import '../../DataClass/SearchResults.dart';
 
 abstract class Queries {
   /// Fetches user data and returns a [bool] indicating success.
-  Future<bool>? getUserData();
+  Future<bool>? getUserData({bool force = false});
 
   /// Retrieves media details for the given [id].
   ///

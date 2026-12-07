@@ -32,17 +32,23 @@ class MalService extends MediaService {
   @override
   BaseServiceData get data => Mal;
 
-  @override
-  BaseAnimeScreen get animeScreen =>
-      Get.put(MalAnimeScreen(Mal), tag: "MalAnimeScreen");
+  late final BaseAnimeScreen _animeScreen =
+      Get.put(MalAnimeScreen(Mal), tag: "MalAnimeScreen", permanent: true);
 
   @override
-  BaseHomeScreen get homeScreen =>
-      Get.put(MalHomeScreen(Mal), tag: "MalHomeScreen");
+  BaseAnimeScreen get animeScreen => _animeScreen;
+
+  late final BaseHomeScreen _homeScreen =
+      Get.put(MalHomeScreen(Mal), tag: "MalHomeScreen", permanent: true);
 
   @override
-  BaseMangaScreen get mangaScreen =>
-      Get.put(MalMangaScreen(Mal), tag: "MalMangaScreen");
+  BaseHomeScreen get homeScreen => _homeScreen;
+
+  late final BaseMangaScreen _mangaScreen =
+      Get.put(MalMangaScreen(Mal), tag: "MalMangaScreen", permanent: true);
+
+  @override
+  BaseMangaScreen get mangaScreen => _mangaScreen;
 
   @override
   BaseLoginScreen get loginScreen =>

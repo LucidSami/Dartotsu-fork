@@ -70,7 +70,12 @@ abstract class TorrServerController {
   });
 
   /// Constructs the playable HTTP streaming URL for a given torrent and file index.
-  Uri streamUrl(String hash, {int fileIndex = 0});
+  Uri streamUrl(
+    String hash, {
+    int fileIndex = 0,
+    String? fileName,
+    bool preload = false,
+  });
 
   /// Retrieves current server configuration settings (`BTSets`).
   Future<TorrServerSettings> getSettings();

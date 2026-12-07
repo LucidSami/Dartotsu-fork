@@ -17,8 +17,47 @@ class AnymeXRuntimeBridge {
 
   static final Map<String, String> cookiesMap = {};
   static final Map<String, String> userAgentMap = {};
+  static Future<bool> Function(String url)? onSolveCloudflare;
+  static bool _handlerSetUp = false;
 
-  static bool get isSupportedPlatform => !Platform.isIOS;
+  static void _setupMethodCallHandler() {
+    if (_handlerSetUp) return;
+    _handlerSetUp = true;
+    _channel.setMethodCallHandler((call) async {
+      final args = call.arguments as Map? ?? const {};
+      switch (call.method) {
+        case 'getCookies':
+          final url = args['url'] as String? ?? '';
+          final host = Uri.tryParse(url)?.host ?? '';
+          return cookiesMap[host] ?? '';
+        case 'getUserAgent':
+          final url = args['url'] as String? ?? '';
+          final host = Uri.tryParse(url)?.host ?? '';
+          return userAgentMap[host] ?? '';
+        case 'setCookies':
+          final url = args['url'] as String? ?? '';
+          final rawCookies = args['cookies'];
+          final host = Uri.tryParse(url)?.host ?? '';
+          if (host.isNotEmpty && rawCookies != null) {
+            if (rawCookies is List) {
+              cookiesMap[host] = rawCookies.map((e) => e.toString()).join('; ');
+            } else {
+              cookiesMap[host] = rawCookies.toString();
+            }
+          }
+          return true;
+        case 'solveCloudflare':
+          final url = args['url'] as String? ?? '';
+          if (onSolveCloudflare != null) {
+            return await onSolveCloudflare!(url);
+          }
+          return false;
+      }
+      return null;
+    });
+  }
+
+  static bool get isSupportedPlatform => true;
 
   static String? _cachedBridgePath;
   static String? _cachedToolsDirPath;
@@ -28,6 +67,7 @@ class AnymeXRuntimeBridge {
   static bool _hasLoadedMetadata = false;
 
   static Future<void> _initPathsAndLoadMetadata() async {
+    _setupMethodCallHandler();
     if (_cachedBridgePath != null) return;
     try {
       final paths = RuntimePaths();
@@ -110,7 +150,17 @@ class AnymeXRuntimeBridge {
     final defaultBridgePath = await paths.bridgePath;
     final bridgeFile = File(defaultBridgePath);
 
-    if (Platform.isAndroid) {
+    String? savedPath;
+    try {
+      savedPath = getVal<String>('runtime_host_path');
+    } catch (_) {}
+
+    final hasCustomLocalApk = savedPath != null &&
+        savedPath.isNotEmpty &&
+        savedPath != defaultBridgePath &&
+        await File(savedPath).exists();
+
+    if (Platform.isAndroid && !hasCustomLocalApk) {
       try {
         final byteData =
             await rootBundle.load('assets/runtime/anymex_runtime_host.apk');
@@ -118,7 +168,8 @@ class AnymeXRuntimeBridge {
             byteData.offsetInBytes, byteData.lengthInBytes);
 
         final needsUpdate = !await bridgeFile.exists() ||
-            await bridgeFile.length() != assetBytes.length;
+            await bridgeFile.length() != assetBytes.length ||
+            await bridgeFile.length() == 15538693;
         if (needsUpdate) {
           Logger.log(
               "Updating bundled runtime APK: asset is ${assetBytes.length} bytes, file was ${await bridgeFile.exists() ? await bridgeFile.length() : 0} bytes");
@@ -131,15 +182,11 @@ class AnymeXRuntimeBridge {
           await bridgeFile.writeAsBytes(assetBytes, flush: true);
         }
         setVal('runtime_host_path', defaultBridgePath);
+        savedPath = defaultBridgePath;
       } catch (e) {
         Logger.log("Failed to load bundled runtime asset: $e");
       }
     }
-
-    String? savedPath;
-    try {
-      savedPath = getVal<String>('runtime_host_path');
-    } catch (_) {}
 
     final bridgePath = (savedPath != null && await File(savedPath).exists())
         ? savedPath
@@ -147,29 +194,7 @@ class AnymeXRuntimeBridge {
 
     bool exists = await File(bridgePath).exists();
 
-    if (Platform.isAndroid) {
-      final targetFile = File(defaultBridgePath);
-      try {
-        final byteData = await rootBundle.load('assets/runtime/anymex_runtime_host.apk');
-        final assetBytes = byteData.lengthInBytes;
-        final needsExtract = !exists || 
-                             !await targetFile.exists() || 
-                             await targetFile.length() != assetBytes || 
-                             await targetFile.length() == 15538693;
-        if (needsExtract) {
-          await targetFile.parent.create(recursive: true);
-          await targetFile.writeAsBytes(
-            byteData.buffer.asUint8List(byteData.offsetInBytes, byteData.lengthInBytes),
-            flush: true,
-          );
-          exists = true;
-          setVal('runtime_host_path', defaultBridgePath);
-          Logger.log("Extracted updated bundled runtime asset to $defaultBridgePath ($assetBytes bytes)");
-        }
-      } catch (e) {
-        Logger.log("Failed checking bundled runtime asset: $e");
-      }
-    } else if (!exists) {
+    if (!Platform.isAndroid && !exists) {
       try {
         final assetPath = 'assets/runtime/anymex_desktop_runtime.jar';
         final byteData = await rootBundle.load(assetPath);
@@ -194,15 +219,15 @@ class AnymeXRuntimeBridge {
     }
 
     if (exists) {
-      final effectivePath =
-          Platform.isAndroid ? defaultBridgePath : bridgePath;
       if (Platform.isAndroid) {
-        final isLoaded = await loadAnymeXRuntimeHost(effectivePath);
+        final isLoaded = await loadAnymeXRuntimeHost(bridgePath);
         if (!isLoaded) {
-          try {
-            final f = File(effectivePath);
-            if (await f.exists()) await f.delete();
-          } catch (_) {}
+          if (!hasCustomLocalApk) {
+            try {
+              final f = File(bridgePath);
+              if (await f.exists()) await f.delete();
+            } catch (_) {}
+          }
           try {
             setVal('runtime_host_path', '');
           } catch (_) {}
@@ -211,7 +236,7 @@ class AnymeXRuntimeBridge {
         controller.setReady(true);
       }
       Logger.log(
-          "AnymeX Bridge auto-detected and initialized from: ${Platform.isAndroid ? defaultBridgePath : bridgePath}");
+          "AnymeX Bridge auto-detected and initialized from: $bridgePath");
     }
   }
 
@@ -370,6 +395,52 @@ class AnymeXRuntimeBridge {
       } catch (e) {
         Logger.log('setUserAgent (desktop) failed: $e');
       }
+    }
+  }
+
+  static Future<bool> setDns(String? mode, {String? url, String? ip}) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setDns', {
+            'mode': mode,
+            'url': url,
+            'ip': ip,
+          }) ??
+          false;
+    } catch (e) {
+      Logger.log('setDns failed: $e');
+      return false;
+    }
+  }
+
+  static Future<void> clearCookies({String? url}) async {
+    if (url != null) {
+      final host = Uri.tryParse(url)?.host;
+      if (host != null && host.isNotEmpty) {
+        cookiesMap.remove(host);
+        userAgentMap.remove(host);
+      }
+    } else {
+      cookiesMap.clear();
+      userAgentMap.clear();
+    }
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('clearCookies', {
+        if (url != null) 'url': url,
+      });
+    } catch (e) {
+      Logger.log('clearCookies failed: $e');
+    }
+  }
+
+  static Future<void> clearCache() async {
+    _imageBytesCache.clear();
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('clearCache');
+    } catch (e) {
+      Logger.log('clearCache failed: $e');
     }
   }
 

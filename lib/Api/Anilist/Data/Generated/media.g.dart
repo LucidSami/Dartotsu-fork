@@ -99,6 +99,12 @@ Media _$MediaFromJson(Map<String, dynamic> json) => Media(
       isRecommendationBlocked: json['isRecommendationBlocked'] as bool?,
       isReviewBlocked: json['isReviewBlocked'] as bool?,
       modNotes: json['modNotes'] as String?,
+      rankings: (json['rankings'] as List<dynamic>?)
+          ?.map((e) => MediaRanking.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      stats: json['stats'] == null
+          ? null
+          : MediaStats.fromJson(json['stats'] as Map<String, dynamic>),
     );
 
 Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
@@ -153,6 +159,8 @@ Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
       'isRecommendationBlocked': instance.isRecommendationBlocked,
       'isReviewBlocked': instance.isReviewBlocked,
       'modNotes': instance.modNotes,
+      'rankings': instance.rankings?.map((e) => e.toJson()).toList(),
+      'stats': instance.stats?.toJson(),
     };
 
 const _$MediaTypeEnumMap = {

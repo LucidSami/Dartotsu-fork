@@ -120,7 +120,18 @@ var fetch = fetchApi;
 
 Future<String> _toHttpResponse(Client client, String method, List args) async {
   final url = args[0] as String;
-  final headers = (args[1] as Map?)?.toMapStringString ?? {};
+  final headers = (args[1] as Map?)?.toMapStringString ?? <String, String>{};
+  if (!headers.keys.any((k) => k.toLowerCase() == 'user-agent')) {
+    headers['User-Agent'] =
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  }
+  if (!headers.keys.any((k) => k.toLowerCase() == 'accept')) {
+    headers['Accept'] =
+        'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8';
+  }
+  if (!headers.keys.any((k) => k.toLowerCase() == 'accept-language')) {
+    headers['Accept-Language'] = 'en-US,en;q=0.9';
+  }
   final body = args.length >= 3
       ? args[2] is List
             ? args[2] as List
@@ -147,7 +158,9 @@ Future<String> _toHttpResponse(Client client, String method, List args) async {
       reasonPhrase: response.reasonPhrase,
     );
     Map<String, dynamic> resMap = res.toJson();
-    resMap["body"] = await response.stream.bytesToString();
+    final bodyBytes = await response.stream.toBytes();
+    resMap["body"] = utf8.decode(bodyBytes, allowMalformed: true);
+    resMap["url"] = response.request?.url.toString() ?? url;
     return jsonEncode(resMap);
   }
   String? formData;

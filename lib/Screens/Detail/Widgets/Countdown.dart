@@ -24,10 +24,17 @@ class CountdownWidgetState extends State<CountdownWidget> {
 
   void _startCountdown() {
     int currentTimeMillis = DateTime.now().millisecondsSinceEpoch;
-    int remainingTimeMillis =
-        (widget.nextAiringEpisodeTime + 10000) * 1000 - currentTimeMillis;
-    Duration duration = Duration(milliseconds: remainingTimeMillis);
+    final targetEpochMs = widget.nextAiringEpisodeTime > 10000000000
+        ? widget.nextAiringEpisodeTime
+        : widget.nextAiringEpisodeTime * 1000;
+    int remainingTimeMillis = targetEpochMs - currentTimeMillis;
 
+    if (remainingTimeMillis <= 0) {
+      countdownText.value = "Episode is now airing!";
+      return;
+    }
+
+    Duration duration = Duration(milliseconds: remainingTimeMillis);
     _updateCountdownText(duration);
 
     _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
@@ -65,21 +72,23 @@ class CountdownWidgetState extends State<CountdownWidget> {
   @override
   Widget build(BuildContext context) {
     var theme = Theme.of(context);
-    return Obx(() {
-      return SizedBox(
-        width: MediaQuery.of(context).size.width * 0.9,
-        child: Text(
-          countdownText.isNotEmpty ? countdownText.value : '',
-          style: TextStyle(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
+    return RepaintBoundary(
+      child: Obx(() {
+        return SizedBox(
+          width: MediaQuery.of(context).size.width * 0.9,
+          child: Text(
+            countdownText.isNotEmpty ? countdownText.value : '',
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            textAlign: TextAlign.center,
           ),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-          textAlign: TextAlign.center,
-        ),
-      );
-    });
+        );
+      }),
+    );
   }
 }

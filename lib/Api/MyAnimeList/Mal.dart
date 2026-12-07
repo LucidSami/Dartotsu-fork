@@ -19,6 +19,9 @@ import 'MalQueries/MalStrings.dart';
 var Mal = Get.put(MalController());
 
 class MalController extends BaseServiceData {
+  static MalController get instance =>
+      Get.isRegistered<MalController>() ? Get.find<MalController>() : Mal;
+
   MalController() {
     query = MalQueries(executeQuery);
     mutations = MalMutations(executeMutation);
@@ -242,8 +245,11 @@ class MalController extends BaseServiceData {
         await getToken();
 
         if (adult) {
-          String op = Uri.dataFromString(url).queryParameters.isEmpty ? "?" : "&";
-          url = "$url${op}nsfw=${adult ? '1' : '0'}";
+          final parsedUri = Uri.tryParse(url);
+          final op = (parsedUri != null && parsedUri.queryParameters.isNotEmpty)
+              ? "&"
+              : "?";
+          url = "$url${op}nsfw=1";
         }
 
         final isAuthorizedEndpoint = url.contains("@me");
@@ -276,7 +282,10 @@ class MalController extends BaseServiceData {
         // If 429 Too Many Requests: set queue cooldown and retry
         if (response.statusCode == 429) {
           final retryHeader = response.headers['retry-after'] ?? response.headers['Retry-After'];
-          final waitSec = int.tryParse(retryHeader ?? '') ?? (attempt * 2 + 1);
+          final parsed = int.tryParse(retryHeader ?? '');
+          final waitSec = (parsed != null && parsed > 0)
+              ? parsed.clamp(3, 60)
+              : (attempt * 3 + 2).clamp(3, 60);
           debugPrint("MAL query returned 429. Setting cooldown for ${waitSec}s (attempt $attempt/3)...");
           rateLimiter.setCooldown(Duration(seconds: waitSec));
           _showThrottledMalToast("MAL rate limit reached. Waiting ${waitSec}s...");
@@ -371,7 +380,10 @@ class MalController extends BaseServiceData {
 
         if (response.statusCode == 429) {
           final retryHeader = response.headers['retry-after'] ?? response.headers['Retry-After'];
-          final waitSec = int.tryParse(retryHeader ?? '') ?? (attempt * 2 + 1);
+          final parsed = int.tryParse(retryHeader ?? '');
+          final waitSec = (parsed != null && parsed > 0)
+              ? parsed.clamp(3, 60)
+              : (attempt * 3 + 2).clamp(3, 60);
           debugPrint("MAL mutation returned 429. Setting cooldown for ${waitSec}s (attempt $attempt/3)...");
           rateLimiter.setCooldown(Duration(seconds: waitSec));
           _showThrottledMalToast("MAL rate limit reached. Waiting ${waitSec}s...");
@@ -447,8 +459,8 @@ class _QueuedMalRequest<T> {
 }
 
 class RateLimiter {
-  static const int maxRequestsPerMinute = 60;
-  static const int minIntervalMs = 250;
+  static const int maxRequestsPerMinute = 55;
+  static const int minIntervalMs = 350;
 
   final List<DateTime> _requestTimestamps = [];
   DateTime _lastRequestEndTime = DateTime.fromMillisecondsSinceEpoch(0);

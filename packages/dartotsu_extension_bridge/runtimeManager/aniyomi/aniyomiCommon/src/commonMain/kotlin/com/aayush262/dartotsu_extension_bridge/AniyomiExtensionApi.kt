@@ -260,24 +260,28 @@ class AniyomiExtensionApi : ExtensionApi, ExtensionBridgeApi {
         }
 
         return encode(
-            pages.map { it.toPayload(source.baseUrl ?: "") })
+            pages.map { it.toPayload(source) })
     }
 
-    private fun Page.toPayload(baseUrl: String): Map<String, Any> {
+    private fun Page.toPayload(source: eu.kanade.tachiyomi.source.Source): Map<String, Any> {
+        if (source is HttpSource) {
+            try {
+                val req = source.imageRequest(this)
+                val headers = req.headers.toMap().toMutableMap()
+                return mapOf(
+                    "url" to req.url.toString(),
+                    "headers" to headers
+                )
+            } catch (_: Throwable) {}
+        }
+
         val finalUrl = imageUrl?.takeIf { it.isNotBlank() } ?: url.orEmpty()
+        val baseUrl = (source as? HttpSource)?.baseUrl ?: ""
         val headers = mutableMapOf<String, String>()
         if (baseUrl.isNotBlank()) {
             headers["Referer"] = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
-            headers["Origin"] = baseUrl
+            headers["Origin"] = baseUrl.trimEnd('/')
         }
-        try {
-            val uri = finalUrl.toUri()
-            uri.queryParameterNames.forEach { key ->
-                uri.getQueryParameter(key)?.let { value ->
-                    headers[key] = value
-                }
-            }
-        } catch (_: Throwable) {}
 
         return mapOf(
             "url" to finalUrl,

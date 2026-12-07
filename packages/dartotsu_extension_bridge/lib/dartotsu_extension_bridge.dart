@@ -23,3 +23,6 @@ export './Runtime/Bridge/BridgeDispatcher.dart';
 export './Runtime/DesktopExtensionBase.dart';
 export './Runtime/RuntimeController.dart';
 export './Runtime/RuntimePaths.dart';
+export './Services/Aniyomi/AniyomiSourceMethods.dart' show AniyomiSourceMethods;
+export './Services/CloudStream/CloudStreamSourceMethods.dart'
+    show CloudStreamSourceMethods;

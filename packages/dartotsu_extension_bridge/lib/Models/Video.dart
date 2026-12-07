@@ -6,6 +6,7 @@ class Video {
   List<Track>? subtitles;
   List<Track>? audios;
   List<TimeStamp>? timeStamps;
+  Map<String, dynamic>? extraData;
   Video(
     this.title,
     this.url,
@@ -14,6 +15,7 @@ class Video {
     this.subtitles,
     this.audios,
     this.timeStamps,
+    this.extraData,
   });
 
   factory Video.fromJson(Map<String, dynamic> json) {
@@ -28,15 +30,92 @@ class Video {
       throw FormatException('Video JSON is missing a "url" field: $json');
     }
 
+    final title = json['title']?.toString().trim();
+    final rawQuality = json['quality']?.toString().trim();
+    final validTitle =
+        (title != null && title != 'null' && title.isNotEmpty) ? title : null;
+    final validQuality =
+        (rawQuality != null && rawQuality != 'null' && rawQuality.isNotEmpty)
+            ? rawQuality
+            : null;
+
+    var quality = validQuality ?? validTitle ?? 'Default';
+    final videoTitle = validTitle ?? validQuality ?? 'Default';
+
+    if (validTitle != null) {
+      final titleLower = validTitle.toLowerCase();
+      final qualityLower = quality.toLowerCase();
+      if ((titleLower.contains('dub') && !qualityLower.contains('dub')) ||
+          (titleLower.contains('sub') && !qualityLower.contains('sub'))) {
+        quality = validTitle;
+      }
+    }
+
     return Video(
-      json['title']?.toString().trim(),
+      videoTitle,
       url.toString().trim(),
-      json['quality']?.toString().trim() ?? '',
-      headers: (json['headers'] as Map?)
-          ?.map((k, v) => MapEntry(k.toString(), v.toString())),
+      quality,
+      headers: normalizeHeaders(
+        (json['headers'] as Map?)
+            ?.map((k, v) => MapEntry(k.toString(), v.toString())),
+      ),
       subtitles: _parseTracks(json['subtitles']),
-      audios: _parseTracks(json['audios']),
+      audios: _parseTracks(json['audios'] ?? json['audioTracks']),
       timeStamps: _parseTimeStamps(json['timeStamps'] ?? json['timestamps']),
+      extraData: json,
+    );
+  }
+
+  /// Parses CloudStream video payloads whose headers often reside under
+  /// `extraData['allHeaders']`.
+  factory Video.fromCs(Map<String, dynamic> json) {
+    final url = json['url'];
+    if (url == null || url.toString().trim().isEmpty) {
+      throw FormatException('CloudStream Video JSON is missing "url": $json');
+    }
+
+    final title = json['title']?.toString().trim();
+    final rawQuality = json['quality']?.toString().trim();
+    final validTitle =
+        (title != null && title != 'null' && title.isNotEmpty) ? title : null;
+    final validQuality =
+        (rawQuality != null && rawQuality != 'null' && rawQuality.isNotEmpty)
+            ? rawQuality
+            : null;
+
+    var quality = validQuality ?? validTitle ?? 'Default';
+    final videoTitle = validTitle ?? validQuality ?? 'Default';
+
+    if (validTitle != null) {
+      final titleLower = validTitle.toLowerCase();
+      final qualityLower = quality.toLowerCase();
+      if ((titleLower.contains('dub') && !qualityLower.contains('dub')) ||
+          (titleLower.contains('sub') && !qualityLower.contains('sub'))) {
+        quality = validTitle;
+      }
+    }
+
+    final extraAllHeaders = (json['extraData'] is Map)
+        ? (json['extraData'] as Map)['allHeaders']
+        : null;
+    final mergedHeaders = <String, String>{
+      if (json['headers'] is Map)
+        ...(json['headers'] as Map)
+            .map((k, v) => MapEntry(k.toString(), v.toString())),
+      if (extraAllHeaders is Map)
+        ...extraAllHeaders
+            .map((k, v) => MapEntry(k.toString(), v.toString())),
+    };
+
+    return Video(
+      videoTitle,
+      url.toString().trim(),
+      quality,
+      headers: mergedHeaders.isEmpty ? null : normalizeHeaders(mergedHeaders),
+      subtitles: _parseTracks(json['subtitles']),
+      audios: _parseTracks(json['audios'] ?? json['audioTracks']),
+      timeStamps: _parseTimeStamps(json['timeStamps'] ?? json['timestamps']),
+      extraData: json,
     );
   }
 
@@ -77,11 +156,36 @@ class Video {
     'title': title,
     'url': url,
     'quality': quality,
-    'headers': headers,
+    'headers': normalizeHeaders(headers),
     'subtitles': subtitles?.map((e) => e.toJson()).toList(),
     'audios': audios?.map((e) => e.toJson()).toList(),
     'timeStamps': timeStamps?.map((e) => e.toJson()).toList(),
+    if (extraData != null) 'extraData': extraData,
   };
+}
+
+/// Ensures HTTP headers (notably `Referer`) follow standard trailing-slash rules.
+Map<String, String>? normalizeHeaders(Map<String, String>? headers) {
+  if (headers == null) return null;
+
+  final updated = Map<String, String>.from(headers);
+
+  final refererKey = updated.keys.firstWhere(
+    (k) => k.toLowerCase() == 'referer',
+    orElse: () => '',
+  );
+
+  if (refererKey.isNotEmpty) {
+    final value = updated[refererKey];
+    if (value != null && value.isNotEmpty && !value.endsWith('/')) {
+      final uri = Uri.tryParse(value);
+      if (uri != null && uri.path.isEmpty && !uri.hasQuery && !uri.hasFragment) {
+        updated[refererKey] = '$value/';
+      }
+    }
+  }
+
+  return updated;
 }
 
 class TimeStamp {

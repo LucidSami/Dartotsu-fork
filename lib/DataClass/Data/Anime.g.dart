@@ -16,6 +16,9 @@ Anime _$AnimeFromJson(Map<String, dynamic> json) => Anime(
       mainStudio: json['mainStudio'] == null
           ? null
           : Studio.fromJson(json['mainStudio'] as Map<String, dynamic>),
+      producers: (json['producers'] as List<dynamic>?)
+          ?.map((e) => Studio.fromJson(e as Map<String, dynamic>))
+          .toList(),
       mediaAuthor: json['mediaAuthor'] == null
           ? null
           : author.fromJson(json['mediaAuthor'] as Map<String, dynamic>),
@@ -46,6 +49,7 @@ Map<String, dynamic> _$AnimeToJson(Anime instance) => <String, dynamic>{
       'op': instance.op,
       'ed': instance.ed,
       'mainStudio': instance.mainStudio,
+      'producers': instance.producers.map((e) => e.toJson()).toList(),
       'mediaAuthor': instance.mediaAuthor,
       'youtube': instance.youtube,
       'nextAiringEpisode': instance.nextAiringEpisode,

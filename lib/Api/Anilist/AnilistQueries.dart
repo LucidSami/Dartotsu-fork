@@ -63,7 +63,7 @@ class AnilistQueries extends Queries {
   AnilistQueries(this.executeQuery);
 
   @override
-  Future<bool> getUserData() => _getUserData();
+  Future<bool> getUserData({bool force = false}) => _getUserData(force: force);
 
   @override
   Future<Media?> getMedia(int id, {bool mal = false}) => _getMedia(id, mal: mal);

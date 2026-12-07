@@ -53,6 +53,7 @@ class Media {
   final String? name;
   final String nameRomaji;
   final String userPreferredName;
+  String? nameNative;
 
   String? cover;
   String? banner;
@@ -83,6 +84,10 @@ class Media {
   final int? meanScore;
   List<String> genres = [];
   List<String> tags = [];
+  List<String> spoilerTags = [];
+  List<anilistApi.MediaRanking>? rankings;
+  List<anilistApi.MediaExternalLink>? externalLinks;
+  anilistApi.MediaStats? stats;
   String? description;
   List<String> synonyms = [];
   String? trailer;
@@ -127,6 +132,7 @@ class Media {
     this.name,
     required this.nameRomaji,
     required this.userPreferredName,
+    this.nameNative,
     this.cover,
     this.banner,
     this.relation,
@@ -154,6 +160,10 @@ class Media {
     this.meanScore,
     this.genres = const [],
     this.tags = const [],
+    this.spoilerTags = const [],
+    this.rankings,
+    this.externalLinks,
+    this.stats,
     this.description,
     this.synonyms = const [],
     this.trailer,
@@ -187,13 +197,28 @@ class Media {
     this.sourceData,
   }) : settings = settings ?? MediaSettings();
 
-  factory Media.fromJson(Map<String, dynamic> json) => _$MediaFromJson(json);
+  factory Media.fromJson(Map<String, dynamic> json) {
+    final rawName = json['name'] as String?;
+    final rawUserPref = json['userPreferredName'] as String?;
+    final rawRomaji = json['nameRomaji'] as String?;
+    final isMal = json['mal'] as bool? ?? false;
+
+    // For AniList media, ensure English title is prioritized over romaji
+    if (!isMal && rawName != null && rawName.trim().isNotEmpty) {
+      if (rawUserPref == null || rawUserPref.isEmpty || rawUserPref == rawRomaji) {
+        final mutableJson = Map<String, dynamic>.from(json);
+        mutableJson['userPreferredName'] = rawName.trim();
+        return _$MediaFromJson(mutableJson);
+      }
+    }
+    return _$MediaFromJson(json);
+  }
 
   Map<String, dynamic> toJson() => _$MediaToJson(this);
 
-  String mainName() => name ?? nameMAL ?? nameRomaji;
-
-  String mangaName() => countryOfOrigin == 'JP' ? mainName() : nameRomaji;
+  String mainName() => (name != null && name!.trim().isNotEmpty)
+      ? name!.trim()
+      : ((userPreferredName.trim().isNotEmpty) ? userPreferredName.trim() : nameRomaji);
 
   //Anilist
   factory Media.mediaData(anilistApi.Media apiMedia) => _mediaData(apiMedia);
@@ -254,10 +279,24 @@ extension M on Pages {
         saveCustomData('${source?.name}-${e.url}', hash);
         id = hash;
       }
+      var coverUrl = e.cover?.trim();
+      final baseUrl = source?.baseUrl;
+      if (coverUrl != null && coverUrl.isNotEmpty) {
+        if (coverUrl.startsWith('//')) {
+          coverUrl = 'https:$coverUrl';
+        } else if (coverUrl.startsWith('/') &&
+            baseUrl != null &&
+            baseUrl.isNotEmpty) {
+          final base = baseUrl.endsWith('/')
+              ? baseUrl.substring(0, baseUrl.length - 1)
+              : baseUrl;
+          coverUrl = '$base$coverUrl';
+        }
+      }
       return Media(
         id: id,
         name: e.title,
-        cover: e.cover,
+        cover: coverUrl,
         nameRomaji: e.title ?? '',
         userPreferredName: e.title ?? '',
         isAdult: false,

@@ -133,6 +133,10 @@ class _SourcePreferenceScreenState extends State<SourcePreferenceScreen> {
 
                 if (p.value != null && entryValues.contains(p.value)) {
                   selectedIndex = entryValues.indexOf(p.value!);
+                } else if (p.valueIndex != null &&
+                    p.valueIndex! >= 0 &&
+                    p.valueIndex! < entryValues.length) {
+                  selectedIndex = p.valueIndex!;
                 }
 
                 final entry =
@@ -186,7 +190,7 @@ class _SourcePreferenceScreenState extends State<SourcePreferenceScreen> {
                     p.summary?.isNotEmpty == true ? p.summary! : subtitle,
                   ),
                   onTap: () {
-                    final newValues = <String>[];
+                    final newValues = List<String>.from(p.values ?? const []);
 
                     AlertDialogBuilder(context)
                       ..setTitle(p.title ?? '')

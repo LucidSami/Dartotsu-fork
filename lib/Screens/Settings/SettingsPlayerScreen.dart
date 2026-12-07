@@ -213,6 +213,19 @@ List<Widget> playerSettings(
           children: [
             SettingsAdaptor(
               settings: [
+                if (Platform.isAndroid)
+                  Setting(
+                    type: SettingType.switchType,
+                    name: 'Native ExoPlayer (HW + LTPO)',
+                    description:
+                        'Use AndroidX Media3 with pure hardware decoding and adaptive LTPO refresh rate. Turn off to use MPV.',
+                    icon: Icons.memory_rounded,
+                    isChecked: loadData(PrefName.useExoPlayer),
+                    onSwitchChange: (value) {
+                      saveData(PrefName.useExoPlayer, value);
+                      setState(() {});
+                    },
+                  ),
                 Setting(
                   type: SettingType.switchType,
                   name: getString.cursedSpeed,

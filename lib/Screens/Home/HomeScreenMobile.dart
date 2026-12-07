@@ -96,12 +96,13 @@ class HomeScreenMobileState extends State<HomeScreenMobile> {
       height: 212.statusBar(),
       child: Stack(
         children: [
-          cachedNetworkImage(
-            imageUrl: data.bg.value,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: 212.statusBar(),
-          ),
+          if (data.bg.value.isNotEmpty)
+            cachedNetworkImage(
+              imageUrl: data.bg.value,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: 212.statusBar(),
+            ),
           Container(
             width: double.infinity,
             height: 212.statusBar(),

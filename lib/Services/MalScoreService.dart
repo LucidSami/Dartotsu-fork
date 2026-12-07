@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../Api/Anilist/Anilist.dart';
 import '../Api/MyAnimeList/Mal.dart';
 import '../DataClass/Media.dart';
 import '../Preferences/PrefManager.dart';
@@ -11,20 +12,19 @@ class MalScoreService {
   factory MalScoreService() => _instance;
   MalScoreService._internal();
 
-  static const String _clientId = '8f052af44fca8761bcb7edf79d7e75b7';
   static const double scoreNotFound = -1.0;
 
-  // Shared pooled HTTP client with Keep-Alive connection reuse
+  // Shared pooled HTTP client with Keep-Alive connection reuse for AniList batching
   static final http.Client _client = http.Client();
 
   // MAL Score Cache & State
   final Map<int, double> _scoreCache = {};
   final Map<int, Completer<double?>> _pendingMalCompleters = {};
   final Map<int, ValueNotifier<double?>> _scoreNotifiers = {};
-  final List<Future<void> Function()> _malTaskQueue = [];
-  int _activeMalWorkers = 0;
-  static const int _maxMalWorkers = 2;
-  DateTime? _malCooldownUntil;
+
+  // Background queue management to avoid flooding the rate limiter
+  static const int _maxPendingBackground = 10;
+  final List<int> _pendingBackgroundQueue = [];
 
   // AniList Score Cache & State
   final Map<int, double> _anilistScoreCache = {};
@@ -90,9 +90,10 @@ class MalScoreService {
     }
   }
 
-  /// Fetches MAL score for a given MAL ID with 2-worker concurrency, 350ms spacing,
-  /// and persistent negative caching for unrated/missing items.
-  Future<double?> fetchMalScore(int malId, {bool isAnime = true}) async {
+  /// Fetches MAL score for a given MAL ID through Mal.instance.executeQuery and RateLimiter.
+  /// Primary requests (e.g. current Info screen) run with MalPriority.high.
+  /// Background requests (e.g. carousel cards) run with MalPriority.normal and are capped at 10 items.
+  Future<double?> fetchMalScore(int malId, {bool isAnime = true, bool isPrimary = false}) async {
     // 1. Check in-memory cache
     if (_scoreCache.containsKey(malId)) {
       final val = _scoreCache[malId]!;
@@ -112,103 +113,66 @@ class MalScoreService {
       return _pendingMalCompleters[malId]!.future;
     }
 
+    // 4. If background card request, cap pending queue to prevent flood
+    if (!isPrimary) {
+      if (_pendingBackgroundQueue.length >= _maxPendingBackground) {
+        final oldestId = _pendingBackgroundQueue.removeAt(0);
+        final oldCompleter = _pendingMalCompleters.remove(oldestId);
+        if (oldCompleter != null && !oldCompleter.isCompleted) {
+          oldCompleter.complete(null);
+        }
+      }
+      _pendingBackgroundQueue.add(malId);
+    }
+
     final completer = Completer<double?>();
     _pendingMalCompleters[malId] = completer;
 
-    _malTaskQueue.add(() => _fetchMalTask(malId, isAnime, completer));
-    _startMalWorkers();
+    _executeMalScore(malId, isAnime, isPrimary, completer);
 
     return completer.future;
   }
 
-  void _startMalWorkers() {
-    while (_activeMalWorkers < _maxMalWorkers && _malTaskQueue.isNotEmpty) {
-      _activeMalWorkers++;
-      _runMalWorker();
-    }
-  }
-
-  Future<void> _runMalWorker() async {
-    while (_malTaskQueue.isNotEmpty) {
-      if (_malCooldownUntil != null) {
-        final now = DateTime.now();
-        if (_malCooldownUntil!.isAfter(now)) {
-          await Future.delayed(_malCooldownUntil!.difference(now) + const Duration(milliseconds: 200));
-        }
-        _malCooldownUntil = null;
-      }
-
-      final task = _malTaskQueue.removeAt(0);
-      try {
-        await task();
-      } catch (e) {
-        debugPrint("MAL score worker task error: $e");
-      }
-      await Future.delayed(const Duration(milliseconds: 350));
-    }
-    _activeMalWorkers--;
-  }
-
-  Future<void> _fetchMalTask(int malId, bool isAnime, Completer<double?> completer) async {
+  Future<void> _executeMalScore(
+    int malId,
+    bool isAnime,
+    bool isPrimary,
+    Completer<double?> completer,
+  ) async {
     try {
-      final score = await _fetchMalInternal(malId, isAnime: isAnime);
-      if (score != null && score > 0) {
-        _scoreCache[malId] = score;
-        saveCustomData('mal_score_$malId', score);
-        _scoreNotifiers[malId]?.value = score;
-        if (!completer.isCompleted) completer.complete(score);
+      final type = isAnime ? 'anime' : 'manga';
+      final url = 'https://api.myanimelist.net/v2/$type/$malId?fields=mean';
+      final priority = isPrimary ? MalPriority.high : MalPriority.normal;
+
+      final res = await Mal.executeQuery<Map<String, dynamic>>(
+        url,
+        priority: priority,
+      );
+
+      if (res != null) {
+        if (res['mean'] != null) {
+          final score = (res['mean'] as num).toDouble();
+          _scoreCache[malId] = score;
+          saveCustomData('mal_score_$malId', score);
+          _scoreNotifiers[malId]?.value = score;
+          if (!completer.isCompleted) completer.complete(score);
+        } else {
+          // Persistent negative caching only when MAL confirms entry exists without a score
+          _scoreCache[malId] = scoreNotFound;
+          saveCustomData('mal_score_$malId', scoreNotFound);
+          _scoreNotifiers[malId]?.value = scoreNotFound;
+          if (!completer.isCompleted) completer.complete(null);
+        }
       } else {
-        _scoreCache[malId] = scoreNotFound;
-        saveCustomData('mal_score_$malId', scoreNotFound);
-        _scoreNotifiers[malId]?.value = scoreNotFound;
+        // Transient network / 429 failure: do not permanently cache scoreNotFound
         if (!completer.isCompleted) completer.complete(null);
       }
     } catch (_) {
       if (!completer.isCompleted) completer.complete(null);
     } finally {
+      _pendingBackgroundQueue.remove(malId);
       _pendingMalCompleters.remove(malId);
     }
-  }
-
-  Future<double?> _fetchMalInternal(int malId, {required bool isAnime}) async {
-    final type = isAnime ? 'anime' : 'manga';
-    final token = Mal.token.value;
-    final headers = {
-      'Accept': 'application/json',
-      if (token.isNotEmpty)
-        'Authorization': 'Bearer $token'
-      else
-        'X-MAL-CLIENT-ID': _clientId,
-    };
-    final url = Uri.parse('https://api.myanimelist.net/v2/$type/$malId?fields=mean');
-
-    for (int attempt = 1; attempt <= 2; attempt++) {
-      try {
-        final res = await _client.get(url, headers: headers).timeout(const Duration(seconds: 6));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body);
-          if (data != null && data['mean'] != null) {
-            return (data['mean'] as num).toDouble();
-          }
-          return scoreNotFound;
-        } else if (res.statusCode == 404) {
-          return scoreNotFound;
-        } else if (res.statusCode == 429) {
-          final retryHeader = res.headers['retry-after'] ?? res.headers['Retry-After'];
-          final waitSec = int.tryParse(retryHeader ?? '') ?? (attempt * 3);
-          _malCooldownUntil = DateTime.now().add(Duration(seconds: waitSec));
-          debugPrint("MAL score 429 encountered, cooling down for ${waitSec}s...");
-          await Future.delayed(Duration(seconds: waitSec) + const Duration(milliseconds: 200));
-          continue;
-        } else {
-          return null;
-        }
-      } catch (e) {
-        if (attempt == 2) return null;
-        await Future.delayed(Duration(milliseconds: 400 * attempt));
-      }
-    }
-    return null;
   }
 
   /// Fetches AniList score for a given MAL ID using high-speed GraphQL batching.
@@ -263,6 +227,9 @@ class MalScoreService {
     }
 
     try {
+      // Coordinate with Anilist rate limiter
+      await Anilist.rateLimiter.waitForSlot();
+
       const query = '''
         query (\$ids: [Int]) {
           Page(page: 1, perPage: 50) {
@@ -286,6 +253,13 @@ class MalScoreService {
 
       final res = await _client.post(url, headers: headers, body: body).timeout(const Duration(seconds: 8));
 
+      // Update AniList rate limiter spacing from response headers
+      final remainingHeader = res.headers['x-ratelimit-remaining'] ?? res.headers['X-RateLimit-Remaining'];
+      final remaining = int.tryParse(remainingHeader ?? '');
+      if (remaining != null) {
+        Anilist.rateLimiter.updateRemaining(remaining);
+      }
+
       final foundIds = <int>{};
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -308,9 +282,19 @@ class MalScoreService {
           }
         }
       } else if (res.statusCode == 429) {
-        debugPrint("AniList batch 429 hit, retrying batch after 3s cooldown...");
+        final retryHeader = res.headers['retry-after'] ?? res.headers['Retry-After'];
+        final resetHeader = res.headers['x-ratelimit-reset'] ?? res.headers['X-RateLimit-Reset'];
+        final retrySec = int.tryParse(retryHeader ?? '') ?? 60;
+        final currentEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final resetTimestamp = int.tryParse(resetHeader ?? '');
+        final waitSec = (resetTimestamp != null && resetTimestamp > currentEpoch)
+            ? (resetTimestamp - currentEpoch).clamp(5, 65)
+            : retrySec.clamp(5, 65);
+
+        debugPrint("AniList batch 429 hit, setting rate limiter cooldown for ${waitSec}s...");
+        Anilist.rateLimiter.setCooldown(DateTime.now().add(Duration(seconds: waitSec)));
         _anilistBatchSet.addAll(batch);
-        await Future.delayed(const Duration(seconds: 3));
+        await Future.delayed(Duration(seconds: waitSec));
         _isFlushingAnilistBatch = false;
         _scheduleAnilistBatch();
         return;
@@ -349,5 +333,8 @@ class MalScoreService {
     _scoreNotifiers.clear();
     _anilistScoreCache.clear();
     _anilistScoreNotifiers.clear();
+    _pendingBackgroundQueue.clear();
+    _pendingMalCompleters.clear();
+    _pendingAnilistCompleters.clear();
   }
 }

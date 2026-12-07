@@ -44,6 +44,20 @@ class Media {
   int? numEpisodes;
   @JsonKey(name: "num_chapters")
   int? numChapters;
+  String? source;
+  @JsonKey(name: "average_episode_duration")
+  int? averageEpisodeDuration;
+  @JsonKey(name: "start_season")
+  Map<String, dynamic>? startSeason;
+  List<Genre>? studios;
+  List<Map<String, dynamic>>? authors;
+  @JsonKey(name: "num_favorites")
+  int? numFavorites;
+  Map<String, dynamic>? statistics;
+  @JsonKey(name: "opening_themes")
+  List<String>? openingThemes;
+  @JsonKey(name: "ending_themes")
+  List<String>? endingThemes;
 
   Media({
     this.id,
@@ -72,6 +86,15 @@ class Media {
     this.myListStatus,
     this.numEpisodes,
     this.numChapters,
+    this.source,
+    this.averageEpisodeDuration,
+    this.startSeason,
+    this.studios,
+    this.authors,
+    this.numFavorites,
+    this.statistics,
+    this.openingThemes,
+    this.endingThemes,
   });
 
   factory Media.fromJson(Map<String, dynamic> json) => Media(
@@ -119,6 +142,31 @@ class Media {
                 json['my_list_status'] as Map<String, dynamic>),
         numEpisodes: (json['num_episodes'] as num?)?.toInt(),
         numChapters: (json['num_chapters'] as num?)?.toInt(),
+        source: json['source'] as String?,
+        averageEpisodeDuration:
+            (json['average_episode_duration'] as num?)?.toInt(),
+        startSeason: json['start_season'] is Map
+            ? Map<String, dynamic>.from(json['start_season'] as Map)
+            : null,
+        studios: (json['studios'] as List<dynamic>?)
+            ?.map((e) => Genre.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        authors: (json['authors'] as List<dynamic>?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(),
+        numFavorites: (json['num_favorites'] as num?)?.toInt(),
+        statistics: json['statistics'] is Map
+            ? Map<String, dynamic>.from(json['statistics'] as Map)
+            : null,
+        openingThemes: (json['opening_themes'] as List<dynamic>?)
+            ?.map((e) => e is Map ? (e['text']?.toString() ?? '') : e.toString())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+        endingThemes: (json['ending_themes'] as List<dynamic>?)
+            ?.map((e) => e is Map ? (e['text']?.toString() ?? '') : e.toString())
+            .where((s) => s.isNotEmpty)
+            .toList(),
       );
 
   Map<String, dynamic> toJson() => _$MediaToJson(this);

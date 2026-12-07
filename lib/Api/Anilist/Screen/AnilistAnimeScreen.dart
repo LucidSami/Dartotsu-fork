@@ -9,6 +9,7 @@ import '../../../DataClass/MediaSection.dart';
 import '../../../Functions/Function.dart';
 import '../../../Preferences/PrefManager.dart';
 import '../../../Screens/MediaList/MediaListDetailScreen.dart';
+import '../../../Services/ApiCacheManager.dart';
 import '../../../Services/Screens/BaseAnimeScreen.dart';
 import '../../../Theme/LanguageSwitcher.dart';
 import '../Anilist.dart' hide Anilist;
@@ -26,13 +27,37 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
   var mostFavSeries = Rxn<List<Media>>();
 
   Future<void> getUserId() async {
+    if (Anilist.userid != null && Anilist.userid! > 0) return;
     if (Anilist.token.isNotEmpty) {
       await Anilist.query!.getUserData();
     }
   }
 
+  void _populateFromMap(Map<String, List<Media>> list) {
+    if (list["trendingAnime"]?.isNotEmpty ?? false) trending.value = list["trendingAnime"];
+    if (list["popularAnime"]?.isNotEmpty ?? false) animePopular.value = list["popularAnime"];
+    if (list["recentUpdates"]?.isNotEmpty ?? false) updated.value = list["recentUpdates"];
+    if (list["trendingMovies"]?.isNotEmpty ?? false) popularMovies.value = list["trendingMovies"];
+    if (list["topRatedSeries"]?.isNotEmpty ?? false) topRatedSeries.value = list["topRatedSeries"];
+    if (list["mostFavSeries"]?.isNotEmpty ?? false) mostFavSeries.value = list["mostFavSeries"];
+  }
+
   @override
   Future<void> loadAll({bool force = false}) async {
+    if (force) {
+      ApiCacheManager.instance.invalidate('anilist_anime_page');
+    }
+    if (!force && (animePopular.value == null || animePopular.value!.isEmpty)) {
+      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_anime_page');
+      if (cached != null) {
+        try {
+          final cachedMap = MediaMapWrapper.fromJson(cached).mediaMap;
+          if (cachedMap.isNotEmpty && cachedMap.values.any((items) => items.isNotEmpty)) {
+            _populateFromMap(cachedMap);
+          }
+        } catch (_) {}
+      }
+    }
     if (animePopular.value == null || animePopular.value!.isEmpty) {
       resetPageData();
     } else {
@@ -40,23 +65,28 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
       loadMore.value = true;
       canLoadMore.value = true;
     }
+    if (Anilist.userid == null || Anilist.userid! <= 0) {
+      getUserId();
+    }
     try {
-      await getUserId();
       final list = await Anilist.query!.getAnimeList(force: force);
-      trending.value = list["trendingAnime"] ?? [];
-      animePopular.value = list["popularAnime"] ?? [];
-      updated.value = list["recentUpdates"] ?? [];
-      popularMovies.value = list["trendingMovies"] ?? [];
-      topRatedSeries.value = list["topRatedSeries"] ?? [];
-      mostFavSeries.value = list["mostFavSeries"] ?? [];
+      _populateFromMap(list);
+      trending.value ??= [];
+      animePopular.value ??= [];
+      updated.value ??= [];
+      popularMovies.value ??= [];
+      topRatedSeries.value ??= [];
+      mostFavSeries.value ??= [];
     } catch (e) {
-      snackString("AniList API is down or unreachable");
-      trending.value = [];
-      animePopular.value = [];
-      updated.value = [];
-      popularMovies.value = [];
-      topRatedSeries.value = [];
-      mostFavSeries.value = [];
+      if (animePopular.value == null || animePopular.value!.isEmpty) {
+        snackString("AniList API is down or unreachable");
+        trending.value = [];
+        animePopular.value = [];
+        updated.value = [];
+        popularMovies.value = [];
+        topRatedSeries.value = [];
+        mostFavSeries.value = [];
+      }
     }
   }
 
@@ -130,7 +160,7 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
       ),
       MediaSectionData(
         type: 0,
-        title: getString.trending(getString.anime),
+        title: getString.trending(getString.movie(2)),
         pairTitle: 'Trending Movies',
         list: popularMovies.value,
       ),

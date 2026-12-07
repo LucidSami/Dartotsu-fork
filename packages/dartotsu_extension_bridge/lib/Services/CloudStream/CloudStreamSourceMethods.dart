@@ -1,18 +1,96 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../Extensions/BridgeSourceMethods.dart';
 import '../../dartotsu_extension_bridge.dart';
 
+List<Video> _parseCloudStreamVideos(List<dynamic> list) {
+  final videos = <Video>[];
+  for (final e in list) {
+    if (e == null) continue;
+    try {
+      videos.add(Video.fromCs(Map<String, dynamic>.from(e as Map)));
+    } catch (err) {
+      debugPrint('Skipping malformed CloudStream video entry: $err');
+    }
+  }
+  return videos;
+}
+
 class CloudStreamSourceMethods<T extends Source>
     extends BridgeSourceMethods<T> {
   CloudStreamSourceMethods(super.source, super.bridge);
 
+  static const _anymeXChannel = MethodChannel('anymeXBridge');
   static const videoStreamChannel =
       EventChannel('cloudstreamExtensionBridge/videoStream');
 
   @override
+  Future<Pages> getPopular(int page) async {
+    if (Platform.isAndroid) {
+      return Pages(list: [], hasNextPage: false);
+    }
+    return super.getPopular(page);
+  }
+
+  @override
+  Future<Pages> getLatestUpdates(int page) async {
+    if (Platform.isAndroid) {
+      return Pages(list: [], hasNextPage: false);
+    }
+    return super.getLatestUpdates(page);
+  }
+
+  @override
+  Future<DMedia> getDetail(DMedia media) async {
+    final result = await bridge.call<Map<String, dynamic>>('getDetail', {
+      'apiName': source.id,
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'url': media.url,
+      'media': jsonEncode({
+        'title': media.title,
+        'url': media.url,
+        'thumbnail_url': media.cover,
+        'description': media.description,
+        'author': media.author,
+        'artist': media.artist,
+        'genre': media.genre,
+      }),
+    });
+    return compute(DMedia.fromCs, result);
+  }
+
+  @override
+  Future<List<Video>> getVideoList(DEpisode episode) async {
+    try {
+      final result = await bridge.call<List<dynamic>>('getVideoList', {
+        'apiName': source.id,
+        'sourceId': source.id,
+        'isAnime': isAnime,
+        'url': episode.url,
+        'episode': jsonEncode({
+          'name': episode.originalName ?? episode.name,
+          'url': episode.url,
+          'episode_number':
+              episode.originalEpisodeNumber ?? episode.episodeNumber,
+        }),
+      });
+      return compute(_parseCloudStreamVideos, result);
+    } catch (e) {
+      debugPrint('CloudStream getVideoList error: $e');
+      return [];
+    }
+  }
+
+  @override
   Stream<List<Video>> getVideoListStream(DEpisode episode) {
+    if (!Platform.isAndroid) {
+      return Stream.fromFuture(getVideoList(episode));
+    }
     final controller = StreamController<List<Video>>();
 
     final subscription = videoStreamChannel.receiveBroadcastStream({
@@ -23,34 +101,13 @@ class CloudStreamSourceMethods<T extends Source>
         try {
           final Map<String, dynamic> data =
               Map<String, dynamic>.from(event as Map);
-          
-          final quality = data['quality'] ?? "auto";
-          final url = data['url'];
-          
-          if (url != null) {
-            final rawSubs = data['subtitles'];
-            final List<Track>? subs = (rawSubs is List && rawSubs.isNotEmpty)
-                ? rawSubs.map((e) => Track.fromJson(Map<String, dynamic>.from(e as Map))).toList()
-                : null;
-            final rawAudios = data['audioTracks'];
-            final List<Track>? audios = (rawAudios is List && rawAudios.isNotEmpty)
-                ? rawAudios.map((e) => Track.fromJson(Map<String, dynamic>.from(e as Map))).toList()
-                : null;
-            final video = Video(
-              data['title']?.toString() ?? quality,
-              url,
-              quality,
-              headers: data['headers'] != null 
-                  ? Map<String, String>.from(data['headers']) 
-                  : null,
-              subtitles: subs,
-              audios: audios,
-            );
-            if (!controller.isClosed) {
-              controller.add([video]);
-            }
+          final video = Video.fromCs(data);
+          if (!controller.isClosed) {
+            controller.add([video]);
           }
-        } catch (e) {}
+        } catch (e) {
+          debugPrint('Error parsing CloudStream video stream event: $e');
+        }
       },
       onError: (error) {
         if (!controller.isClosed) {
@@ -90,6 +147,7 @@ class CloudStreamSourceMethods<T extends Source>
       false;
 
   Future<bool> openNativeSettings() async {
+    if (!Platform.isAndroid) return false;
     try {
       final result = await const MethodChannel('cloudstreamExtensionBridge').invokeMethod<bool>('openSettings', {
         'pluginName': source.name ?? source.id ?? '',
@@ -101,5 +159,10 @@ class CloudStreamSourceMethods<T extends Source>
   }
 
   @override
-  void cancelRequest(String token) {}
+  Future<void> cancelRequest(String token) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _anymeXChannel.invokeMethod('cancelRequest', {'token': token});
+    } catch (_) {}
+  }
 }

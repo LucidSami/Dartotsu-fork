@@ -11,6 +11,7 @@ import '../../../Functions/Function.dart';
 import '../../../Preferences/PrefManager.dart';
 import '../../../Screens/MediaList/MediaListDetailScreen.dart';
 import '../../../Services/ApiCacheManager.dart';
+import '../../../Services/TrackSyncManager.dart';
 import '../../../Theme/LanguageSwitcher.dart';
 import '../../../main.dart';
 import '../Anilist.dart';
@@ -34,15 +35,39 @@ class AnilistHomeScreen extends BaseHomeScreen {
   @override
   get paging => false;
 
-  Future<void> getUserId() async {
+  Future<void> getUserId({bool force = false}) async {
+    if (!force &&
+        Anilist.userid != null &&
+        Anilist.userid! > 0 &&
+        Anilist.episodesWatched != null &&
+        Anilist.bg.value.isNotEmpty) {
+      return;
+    }
     if (Anilist.token.isNotEmpty) {
-      await Anilist.query!.getUserData();
+      await Anilist.query!.getUserData(
+          force: force ||
+              Anilist.episodesWatched == null ||
+              Anilist.bg.value.isEmpty);
     }
   }
 
   @override
   Future<void> loadAll({bool force = false}) async {
-    if (animeContinue.value == null) {
+    if (force) {
+      TrackSyncManager.instance.clearRecentOverrides();
+    }
+    // Fast initial restoration of cached list images from disk custom data
+    if (listImages.value.isEmpty || listImages.value.any((img) => img == null || img.isEmpty)) {
+      final cachedAnimeBanner = loadCustomData<String>("banner_ANIME_url");
+      final cachedMangaBanner = loadCustomData<String>("banner_MANGA_url");
+      if (cachedAnimeBanner != null || cachedMangaBanner != null) {
+        listImages.value = [
+          cachedAnimeBanner ?? cachedMangaBanner,
+          cachedMangaBanner ?? cachedAnimeBanner,
+        ];
+      }
+    }
+    if (!force && animeContinue.value == null) {
       final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_home_page');
       if (cached != null) {
         try {
@@ -57,8 +82,8 @@ class AnilistHomeScreen extends BaseHomeScreen {
       resetPageData();
     }
     try {
+      await getUserId(force: force);
       await Future.wait([
-        getUserId(),
         setListImages(),
         loadList(force: force),
       ]);
@@ -73,17 +98,18 @@ class AnilistHomeScreen extends BaseHomeScreen {
 
   Future<void> setListImages() async {
     try {
-      listImages.value = await Anilist.query!.getBannerImages();
-    } catch (_) {
-      listImages.value = [];
-    }
+      final imgs = await Anilist.query!.getBannerImages();
+      if (imgs.isNotEmpty && imgs.any((i) => i != null && i.isNotEmpty)) {
+        listImages.value = imgs;
+      }
+    } catch (_) {}
   }
 
   Future<void> loadList({bool force = false}) async {
     try {
       if (Anilist.token.isNotEmpty &&
           (Anilist.userid == null || Anilist.userid! <= 0)) {
-        await getUserId();
+        await getUserId(force: force);
       }
       final res = await Anilist.query!.initHomePage(force: force);
       if (res != null && res.isNotEmpty) {
@@ -110,6 +136,36 @@ class AnilistHomeScreen extends BaseHomeScreen {
     mangaPlanned.value = res["currentMangaPlanned"] ?? [];
     recommendation.value = res["recommendations"] ?? [];
     hidden.value = res["hidden"] ?? [];
+
+    // Derive instant cover/banner images from loaded media lists
+    String? pickImage(List<Media>? list) {
+      if (list == null || list.isEmpty) return null;
+      for (final m in list) {
+        if (m.banner != null && m.banner!.isNotEmpty) return m.banner;
+      }
+      for (final m in list) {
+        if (m.cover != null && m.cover!.isNotEmpty) return m.cover;
+      }
+      return null;
+    }
+
+    final animeImg = pickImage(animeContinue.value) ??
+        pickImage(animeFav.value) ??
+        pickImage(animePlanned.value);
+
+    final mangaImg = pickImage(mangaContinue.value) ??
+        pickImage(mangaFav.value) ??
+        pickImage(mangaPlanned.value);
+
+    if (animeImg != null || mangaImg != null) {
+      final cur = listImages.value;
+      if (cur.isEmpty || cur.any((img) => img == null || img.isEmpty)) {
+        listImages.value = [
+          animeImg ?? mangaImg,
+          mangaImg ?? animeImg,
+        ];
+      }
+    }
   }
 
   @override

@@ -13,6 +13,7 @@ import '../../../../Preferences/IsarDataClasses/ShowResponse/ShowResponse.dart';
 import '../../../../Preferences/PrefManager.dart';
 import '../../../../Widgets/CustomBottomDialog.dart';
 import '../../../Settings/language.dart';
+import 'Functions/MediaNameAdapter.dart';
 import 'Widgets/WrongTitle.dart';
 
 abstract class BaseParser extends GetxController {
@@ -55,7 +56,7 @@ abstract class BaseParser extends GetxController {
 
       final sortedSources = [
         ...applySavedOrder(List<Source>.from(filteredSources), orderKey),
-        AnimeLocalSource(),
+        if (itemType == ItemType.anime) AnimeLocalSource(),
       ];
 
       sourceList.value = sortedSources;
@@ -245,118 +246,104 @@ abstract class BaseParser extends GetxController {
         onFinish?.call(response);
         return;
       }
-      DMedia? response;
-      final mainName = mediaData.mainName();
-      status.value = "Searching : $mainName";
-      final mediaFuture = source.methods.search(mainName, 1, []);
+      DMedia? bestMatch;
+      int bestScore = 0;
+      Object? lastSearchError;
 
-      final media = await mediaFuture;
+      Future<void> searchCandidate(String queryText) async {
+        final cleanQuery = queryText.trim();
+        if (cleanQuery.isEmpty) return;
+        status.value = "Searching : $cleanQuery";
+        try {
+          final res = await source.methods.search(cleanQuery, 1, []);
+          final validList = res.list
+              .where((m) => m.title != null && m.title!.trim().isNotEmpty)
+              .toList();
+          if (validList.isEmpty) return;
 
-      List<DMedia> sortedResults = media.list.isNotEmpty
-          ? (media.list..sort((a, b) {
-              final aRatio = ratio(
-                a.title!.toLowerCase(),
-                mainName.toLowerCase(),
-              );
-              final bRatio = ratio(
-                b.title!.toLowerCase(),
-                mainName.toLowerCase(),
-              );
-              return bRatio.compareTo(aRatio);
-            }))
-          : [];
-      response = sortedResults.firstOrNull;
+          validList.sort((a, b) {
+            final aScore =
+                MediaNameAdapter.scoreMatch(a.title, cleanQuery, ratio);
+            final bScore =
+                MediaNameAdapter.scoreMatch(b.title, cleanQuery, ratio);
+            return bScore.compareTo(aScore);
+          });
 
-      final currentMainRatio = response != null && response.title != null
-          ? ratio(response.title!.toLowerCase(), mainName.toLowerCase())
-          : 0;
-
-      // Phase 2: If no response or match is not 100%, search romaji
-      if (response == null || currentMainRatio < 100) {
-        final romajiName = mediaData.nameRomaji;
-        if (romajiName.isNotEmpty && romajiName != mainName) {
-          status.value = "Searching : $romajiName";
-          try {
-            final romajiMedia = await source.methods.search(romajiName, 1, []);
-            List<DMedia> sortedRomajiResults = romajiMedia.list.isNotEmpty
-                ? (romajiMedia.list..sort((a, b) {
-                    final aRatio = ratio(
-                      a.title!.toLowerCase(),
-                      romajiName.toLowerCase(),
-                    );
-                    final bRatio = ratio(
-                      b.title!.toLowerCase(),
-                      romajiName.toLowerCase(),
-                    );
-                    return bRatio.compareTo(aRatio);
-                  }))
-                : [];
-            final closestRomaji = sortedRomajiResults.firstOrNull;
-            if (response == null) {
-              response = closestRomaji;
-            } else if (closestRomaji != null && closestRomaji.title != null) {
-              final romajiRatio = ratio(
-                closestRomaji.title!.toLowerCase(),
-                romajiName.toLowerCase(),
-              );
-              if (romajiRatio > currentMainRatio) {
-                response = closestRomaji;
-              }
-            }
-          } catch (_) {}
+          final top = validList.first;
+          final topScore =
+              MediaNameAdapter.scoreMatch(top.title, cleanQuery, ratio);
+          if (bestMatch == null || topScore > bestScore) {
+            bestMatch = top;
+            bestScore = topScore;
+          }
+        } catch (e) {
+          lastSearchError = e;
+          debugPrint('Search candidate "$cleanQuery" failed: $e');
         }
       }
 
-      // Phase 3: If still null or match ratio < 80, iterate synonyms
-      final bestRatio = response != null && response.title != null
-          ? ratio(response.title!.toLowerCase(), mainName.toLowerCase())
-          : 0;
+      // Phase 1: Preferred / English title
+      final mainName = mediaData.mainName();
+      await searchCandidate(mainName);
 
-      if (response == null || bestRatio < 80) {
-        var currentBestRatio = bestRatio;
-        for (var rawSynonym in mediaData.synonyms) {
+      // Phase 2: Romaji title if different and not yet exact
+      final romajiName = mediaData.nameRomaji;
+      if ((bestMatch == null || bestScore < 95) &&
+          romajiName.isNotEmpty &&
+          romajiName != mainName) {
+        await searchCandidate(romajiName);
+      }
+
+      // Phase 3: Stripped / simplified title (drops subtitle/tags)
+      if (bestMatch == null || bestScore < 85) {
+        final strippedMain = MediaNameAdapter.stripSubtitle(mainName);
+        if (strippedMain.isNotEmpty &&
+            strippedMain != mainName &&
+            strippedMain != romajiName) {
+          await searchCandidate(strippedMain);
+        }
+        if ((bestMatch == null || bestScore < 85) && romajiName.isNotEmpty) {
+          final strippedRomaji = MediaNameAdapter.stripSubtitle(romajiName);
+          if (strippedRomaji.isNotEmpty &&
+              strippedRomaji != romajiName &&
+              strippedRomaji != strippedMain &&
+              strippedRomaji != mainName) {
+            await searchCandidate(strippedRomaji);
+          }
+        }
+      }
+
+      // Phase 4: Synonyms (up to first 4 non-empty unique entries)
+      if (bestMatch == null || bestScore < 80) {
+        int tried = 0;
+        for (final rawSynonym in mediaData.synonyms) {
           final synonym = rawSynonym.trim();
-          if (synonym.isEmpty || synonym == mainName || synonym == mediaData.nameRomaji) {
+          if (synonym.isEmpty ||
+              synonym == mainName ||
+              synonym == romajiName) {
             continue;
           }
-          status.value = "Searching : $synonym";
-          try {
-            final synonymMedia = await source.methods.search(synonym, 1, []);
-            List<DMedia> sortedSynonymResults = synonymMedia.list.isNotEmpty
-                ? (synonymMedia.list..sort((a, b) {
-                    final aRatio = ratio(
-                      a.title!.toLowerCase(),
-                      synonym.toLowerCase(),
-                    );
-                    final bRatio = ratio(
-                      b.title!.toLowerCase(),
-                      synonym.toLowerCase(),
-                    );
-                    return bRatio.compareTo(aRatio);
-                  }))
-                : [];
-            final closestSynonym = sortedSynonymResults.firstOrNull;
-            if (closestSynonym != null && closestSynonym.title != null) {
-              final synRatio = ratio(
-                closestSynonym.title!.toLowerCase(),
-                synonym.toLowerCase(),
-              );
-              if (synRatio >= 80 && synRatio > currentBestRatio) {
-                response = closestSynonym;
-                currentBestRatio = synRatio;
-                if (synRatio >= 95) {
-                  break;
-                }
-              }
-            }
-          } catch (_) {}
+          await searchCandidate(synonym);
+          tried++;
+          if (bestScore >= 92 || tried >= 4) {
+            break;
+          }
         }
       }
+
+      final response = bestMatch;
       if (response != null) {
         error.value = null;
         _saveShowResponse(mediaData, response, source);
         selectedMedia.value = response;
         onFinish?.call(response);
+      } else if (lastSearchError != null) {
+        status.value = "Search failed";
+        error.value = ParserError(
+          ErrorType.Error,
+          lastSearchError.toString(),
+        );
+        onFinish?.call(null);
       } else {
         status.value = "Nothing Found";
         error.value = ParserError(

@@ -14,11 +14,19 @@ extension on AnilistMutations {
         (media.userStatus == "COMPLETED" &&
             progress < (media.userProgress ?? 0));
 
-    final isFinishingCurrentRewatch = isRewatch && isCompleted;
-    if (media.userProgress == progress && !isFinishingCurrentRewatch) return;
-
+    final oldProgress = media.userProgress ?? 0;
     media.userProgress = progress;
     media.userStatus = isRewatch ? "REPEATING" : "CURRENT";
+
+    if (progress > oldProgress) {
+      if (media.anime != null && Anilist.episodesWatched != null) {
+        Anilist.episodesWatched = Anilist.episodesWatched! + (progress - oldProgress);
+        saveData(PrefName.anilistEpisodesWatched, Anilist.episodesWatched!);
+      } else if (media.manga != null && Anilist.chapterRead != null) {
+        Anilist.chapterRead = Anilist.chapterRead! + (progress - oldProgress);
+        saveData(PrefName.anilistChaptersRead, Anilist.chapterRead!);
+      }
+    }
 
     if (!isRewatch && media.userStartedAt?.year == null) {
       media.userStartedAt = _currentFuzzyDate();

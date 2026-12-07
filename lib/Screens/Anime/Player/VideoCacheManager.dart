@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 class VideoCacheManager {
   static final VideoCacheManager _instance = VideoCacheManager._internal();
   factory VideoCacheManager() => _instance;
   VideoCacheManager._internal();
+
+  static const _exoCacheChannel = MethodChannel('dartotsu/exo_cache');
 
   // 2 GB limit matching Saikou LeastRecentlyUsedCacheEvictor(2147483648L)
   static const int maxCacheSizeBytes = 2147483648; 
@@ -37,6 +40,14 @@ class VideoCacheManager {
           totalSize += await file.length();
         }
       }
+      if (Platform.isAndroid) {
+        try {
+          final exoSize = await _exoCacheChannel.invokeMethod<int>('getCacheSize');
+          if (exoSize != null && exoSize > 0) {
+            totalSize += exoSize;
+          }
+        } catch (_) {}
+      }
       return totalSize;
     } catch (e) {
       debugPrint('Error computing video cache size: $e');
@@ -56,7 +67,7 @@ class VideoCacheManager {
     }
   }
 
-  Future<void> clearCache() async {
+  Future<void> clearMpvTempCache() async {
     try {
       final path = await getCacheDirPath();
       final dir = Directory(path);
@@ -68,7 +79,18 @@ class VideoCacheManager {
         }
       }
     } catch (e) {
-      debugPrint('Error clearing video cache: $e');
+      debugPrint('Error clearing MPV video cache: $e');
+    }
+  }
+
+  Future<void> clearCache() async {
+    await clearMpvTempCache();
+    if (Platform.isAndroid) {
+      try {
+        await _exoCacheChannel.invokeMethod('clearCache');
+      } catch (e) {
+        debugPrint('Error clearing ExoPlayer video cache: $e');
+      }
     }
   }
 

@@ -41,7 +41,7 @@ class LnReaderExtensions extends Extension {
 
   @override
   (Type, SourceMethods Function(Source)) get sourceMethodFactories =>
-      (LSource, (source) => LnReaderSourceMethods(source as LSource));
+      (LSource, (source) => LnReaderSourceMethods.forSource(source as LSource));
 
   @override
   void dispose() {
@@ -155,6 +155,7 @@ class LnReaderExtensions extends Extension {
     // modules, not a binary worth byte-progress.
     return progressStream((_) async {
       final s = source as LSource;
+      LnReaderSourceMethods.invalidate(s.id);
       final type = s.itemType!;
       try {
         if (s.sourceCodeUrl == null) throw Exception("Missing plugin URL");
@@ -190,6 +191,7 @@ class LnReaderExtensions extends Extension {
   @override
   Future<void> uninstallSource(Source source) async {
     final s = source as LSource;
+    LnReaderSourceMethods.invalidate(s.id);
     try {
       final type = s.itemType!;
       final list = _loadInstalled(type)..removeWhere((e) => e.id == s.id);
@@ -212,6 +214,7 @@ class LnReaderExtensions extends Extension {
   Stream<double> updateSource(Source source) {
     return progressStream((_) async {
       final s = source as LSource;
+      LnReaderSourceMethods.invalidate(s.id);
       final type = s.itemType!;
       if (s.sourceCodeUrl == null) throw Exception("Missing plugin URL");
 

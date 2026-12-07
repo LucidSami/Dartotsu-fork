@@ -288,7 +288,9 @@ class MangayomiSourceMethods implements SourceMethods {
     } else if (data.editTextPreference != null) {
       data.editTextPreference?.value = value;
     } else if (data.multiSelectListPreference != null) {
-      data.multiSelectListPreference?.values = value;
+      data.multiSelectListPreference?.values = value is List
+          ? value.map((e) => e.toString()).toList()
+          : const [];
     }
     setPreferenceSetting(data, source);
     return true;

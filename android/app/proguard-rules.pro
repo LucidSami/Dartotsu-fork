@@ -11,6 +11,14 @@
 # Keep your custom package classes (optimize to specific ones if possible)
 -keep class com.aayush262.** { *; }
 -keepclassmembers class com.aayush262.** { *; }
+-keep class ani.aayush262.dartotsu.** { *; }
+-keepclassmembers class ani.aayush262.dartotsu.** { *; }
+-keep class androidx.media3.** { *; }
+-keepclassmembers class androidx.media3.** { *; }
+-keep class androidx.media3.exoplayer.offline.** { *; }
+-keep class androidx.media3.exoplayer.hls.offline.** { *; }
+-keep class androidx.media3.exoplayer.dash.offline.** { *; }
+-keep class okio.** { *; }
 # Keep Gson models (optimize to specific models if possible)
 -keep class com.google.gson.** { *; }
 

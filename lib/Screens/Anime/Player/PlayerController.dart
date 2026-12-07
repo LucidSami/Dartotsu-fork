@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
@@ -8,21 +9,22 @@ import 'package:dartotsu/Functions/Function.dart';
 import 'package:dartotsu/Functions/string_extensions.dart';
 import 'package:dartotsu/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
 import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Screens/Anime/Player/Platform/MediaKitPlayer.dart';
+import 'package:dartotsu/Screens/Anime/Player/Platform/BaseVideoPlayer.dart';
 import 'package:dartotsu/Screens/Anime/Player/Widgets/SectionedRoundedRectSliderTrackShape.dart';
 import 'package:dartotsu/Theme/LanguageSwitcher.dart';
 import 'package:dartotsu/Widgets/AlertDialogBuilder.dart';
 import 'package:dartotsu/Widgets/CustomBottomDialog.dart';
+import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
 import 'package:dartotsu_extension_bridge/Models/Video.dart' as v;
 import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:media_kit/media_kit.dart';
 
 import '../../../../../../Api/EpisodeDetails/Aniskip/Aniskip.dart';
 import '../../../Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import '../../../Services/MediaService.dart';
 import '../../Settings/SettingsPlayerScreen.dart';
 import 'Player.dart';
 
@@ -42,7 +44,7 @@ class _PlayerControllerState extends State<PlayerController> {
   late Rx<BoxFit> resizeMode;
   late Source source;
   late RxBool showEpisodes;
-  late MediaKitPlayer controller;
+  late BaseVideoPlayer controller;
   late v.Video currentQuality;
   late PlayerSettings settings;
   late int fitType;
@@ -53,13 +55,28 @@ class _PlayerControllerState extends State<PlayerController> {
   RxBool get isControlsLocked => widget.player.isControlsLocked;
   int? currentProgress;
   int? maxProgress;
+  StreamSubscription<Duration>? _autoplayTimeSub;
+  StreamSubscription<bool>? _completedSub;
+  StreamSubscription<Duration>? _progressTimeSub;
+
+  LibtorrentAddon? get _torrentAddon {
+    if (!Get.isRegistered<AddonManager>()) return null;
+    try {
+      return Get.find<AddonManager>().get<LibtorrentAddon>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     media = widget.player.widget.media;
     currentEpisode = widget.player.widget.currentEpisode;
-    var sourceName = context.currentService(listen: false).getName;
+    var sourceName = MediaService.serviceForMedia(
+      media,
+      context.currentService(listen: false),
+    ).getName;
     var key = "${media.id}-${currentEpisode.episodeNumber}-$sourceName";
 
     videos = widget.player.widget.videos;
@@ -79,10 +96,33 @@ class _PlayerControllerState extends State<PlayerController> {
     _init();
   }
 
+  @override
+  void didUpdateWidget(covariant PlayerController oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.player.videoPlayerController != controller) {
+      _cancelControllerSubscriptions();
+      controller = widget.player.videoPlayerController;
+      controller.listenToPlayerStream();
+      setTimeStamps();
+      setupAutoplay();
+    }
+  }
+
+  void _cancelControllerSubscriptions() {
+    _autoplayTimeSub?.cancel();
+    _autoplayTimeSub = null;
+    _completedSub?.cancel();
+    _completedSub = null;
+    _progressTimeSub?.cancel();
+    _progressTimeSub = null;
+  }
+
   Future<void> _init() async {
     while (controller.maxTime.value == Duration.zero) {
+      if (!mounted) return;
       await Future.delayed(const Duration(milliseconds: 100));
     }
+    if (!mounted) return;
 
     setTimeStamps();
     setupAutoplay();
@@ -99,17 +139,31 @@ class _PlayerControllerState extends State<PlayerController> {
 
     saveCustomData<List<int>>("continueAnimeList", list);
 
-    void processTracks(List<v.Track>? tracks, controllerTracks) {
+    void processTracks(List<v.Track>? tracks, dynamic controllerTracks) {
+      if (tracks == null) return;
+      final existingFiles = tracks
+          .map((t) => t.file?.trim())
+          .whereType<String>()
+          .toSet();
+      final existingLabels = tracks
+          .map((t) => t.label?.trim().toLowerCase())
+          .whereType<String>()
+          .toSet();
       for (var track in controllerTracks) {
         if (track.id == 'auto' || track.id == 'no') continue;
-        final trackEntry = v.Track(
-          file: track.id,
-          label: track.title != null && track.language != null
-              ? "${track.title} (${track.language})"
-              : track.title ?? track.language ?? "Unknown",
-        );
-        tracks ??= [];
-        tracks.add(trackEntry);
+        final idStr = track.id?.toString().trim();
+        if (idStr == null || idStr.isEmpty) continue;
+        final label = track.title != null && track.language != null
+            ? "${track.title} (${track.language})"
+            : track.title ?? track.language ?? "Unknown";
+        // Avoid duplicating sidecar tracks already present by URI/ID or normalized label
+        if (existingFiles.contains(idStr)) continue;
+        if (existingLabels.contains(label.toLowerCase()) &&
+            existingFiles.any((f) => int.tryParse(f) == null)) {
+          continue;
+        }
+        existingFiles.add(idStr);
+        tracks.add(v.Track(file: idStr, label: label));
       }
     }
 
@@ -156,11 +210,17 @@ class _PlayerControllerState extends State<PlayerController> {
 
   bool tryPreLoading = true;
   Future<void> setupAutoplay() async {
-    List<Video> videos = [];
-    controller.currentTime.listen((p) async {
+    _autoplayTimeSub?.cancel();
+    _completedSub?.cancel();
+    List<v.Video> videos = [];
+    _autoplayTimeSub = controller.currentTime.listen((p) async {
       var current = p.inSeconds;
       var total = controller.maxTime.value.inSeconds;
+      if (total <= 0) return;
       var episodeAboutToEnd = (current / total) > 0.8;
+      if (episodeAboutToEnd) {
+        widget.player.updateProgress();
+      }
       if (episodeAboutToEnd && tryPreLoading) {
         tryPreLoading = false;
         final episodeList = media.anime!.episodes;
@@ -170,10 +230,11 @@ class _PlayerControllerState extends State<PlayerController> {
               currentEpisode.episodeNumber.toDouble(),
         );
         if (!mounted || nextEpisode == null) return;
-        videos = await source.methods.getVideoList(nextEpisode);
+        videos = await getCombinedVideoList(source, nextEpisode);
       }
     });
-    controller.isCompleted.listen((_) {
+    _completedSub = controller.isCompleted.listen((completed) {
+      if (!completed) return;
       widget.player.updateProgress(force: true);
       if (settings.autoPlay != true) return;
       final episodeList = media.anime!.episodes;
@@ -212,7 +273,8 @@ class _PlayerControllerState extends State<PlayerController> {
         )
         .toList();
 
-    controller.currentTime.listen((v) {
+    _progressTimeSub?.cancel();
+    _progressTimeSub = controller.currentTime.listen((v) {
       if (v.inSeconds > 0) _saveProgress(v.inSeconds);
 
       chapterText.value =
@@ -234,7 +296,10 @@ class _PlayerControllerState extends State<PlayerController> {
 
   Future<void> _saveProgress(int currentProgress) async {
     if (!mounted) return;
-    var sourceName = context.currentService(listen: false).getName;
+    var sourceName = MediaService.serviceForMedia(
+      media,
+      context.currentService(listen: false),
+    ).getName;
     var key = "${media.id}-${currentEpisode.episodeNumber}-$sourceName";
     var maxProgress = controller.maxTime.value;
     saveCustomData<int>("$key-current", currentProgress);
@@ -243,6 +308,7 @@ class _PlayerControllerState extends State<PlayerController> {
 
   @override
   void dispose() {
+    _cancelControllerSubscriptions();
     super.dispose();
   }
 
@@ -418,15 +484,7 @@ class _PlayerControllerState extends State<PlayerController> {
                     controller.seek(Duration(seconds: val.toInt()));
                   },
                   onChanged: (double value) async {
-                    if (controller.player.platform is NativePlayer) {
-                      await controller.nativeCommand([
-                        'seek',
-                        value.toString(),
-                        "absolute+keyframes",
-                      ]);
-                    } else {
-                      controller.seek(Duration(seconds: value.toInt()));
-                    }
+                    await controller.seekFast(Duration(seconds: value.toInt()));
                   },
                 ),
               );
@@ -562,6 +620,23 @@ class _PlayerControllerState extends State<PlayerController> {
           icon: Icons.audiotrack_rounded,
           onPressed: () => _audioDialog(),
         ),
+        if (_torrentAddon != null)
+          Obx(() {
+            final addon = _torrentAddon;
+            if (addon == null || addon.activeTorrentFiles.length <= 1) {
+              return const SizedBox.shrink();
+            }
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(width: 24),
+                _buildControlButton(
+                  icon: Icons.folder_copy_rounded,
+                  onPressed: _torrentFileDialog,
+                ),
+              ],
+            );
+          }),
       ],
     );
   }
@@ -1012,9 +1087,11 @@ class _PlayerControllerState extends State<PlayerController> {
                       lastSourceKey,
                       currentQuality.title ?? currentQuality.quality,
                     );
+                    widget.player.currentQuality = currentQuality;
                     controller.open(
                       currentQuality,
                       controller.currentTime.value,
+                      episodeNumber: currentEpisode.episodeNumber,
                     );
                     await widget.player.mediaSession.forceSync();
                     Get.back();
@@ -1050,6 +1127,81 @@ class _PlayerControllerState extends State<PlayerController> {
       ],
     );
     showCustomBottomDialog(context, episodeDialog);
+  }
+
+  void _torrentFileDialog() {
+    final addon = _torrentAddon;
+    if (addon == null || addon.activeTorrentFiles.isEmpty) return;
+    controller.pause();
+    final files = addon.activeTorrentFiles.toList();
+    final activeId = addon.activeFileId.value;
+
+    final torrentDialog = CustomBottomDialog(
+      title: 'Torrent Files (${files.length})',
+      viewList: [
+        Column(
+          children: files.map((file) {
+            final isSelected = file.id == activeId;
+            final sizeMb = (file.length / (1024 * 1024)).toStringAsFixed(1);
+            final displayName = file.path.split('/').last;
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: isSelected ? 4 : 1,
+              child: SizedBox(
+                width: double.infinity,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    Get.back();
+                    await controller.switchTorrentFile(file.id);
+                    await widget.player.mediaSession.forceSync();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: isSelected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$sizeMb MB',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isSelected)
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+    showCustomBottomDialog(context, torrentDialog);
   }
 
   void _chapterDialog() {

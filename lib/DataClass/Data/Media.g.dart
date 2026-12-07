@@ -18,6 +18,7 @@ Media _$MediaFromJson(Map<String, dynamic> json) => Media(
       name: json['name'] as String?,
       nameRomaji: json['nameRomaji'] as String,
       userPreferredName: json['userPreferredName'] as String,
+      nameNative: json['nameNative'] as String?,
       cover: json['cover'] as String?,
       banner: json['banner'] as String?,
       relation: json['relation'] as String?,
@@ -62,6 +63,22 @@ Media _$MediaFromJson(Map<String, dynamic> json) => Media(
       tags:
           (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
               const [],
+      spoilerTags: (json['spoilerTags'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      rankings: (json['rankings'] as List<dynamic>?)
+          ?.map((e) =>
+              anilistApi.MediaRanking.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      externalLinks: (json['externalLinks'] as List<dynamic>?)
+          ?.map((e) =>
+              anilistApi.MediaExternalLink.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      stats: json['stats'] == null
+          ? null
+          : anilistApi.MediaStats.fromJson(
+              json['stats'] as Map<String, dynamic>),
       description: json['description'] as String?,
       synonyms: (json['synonyms'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -114,6 +131,7 @@ Media _$MediaFromJson(Map<String, dynamic> json) => Media(
       idKitsu: json['idKitsu'] as String?,
       idAnilist: (json['idAnilist'] as num?)?.toInt(),
       idMAL: (json['idMAL'] as num?)?.toInt(),
+      airingAtTimestamp: (json['airingAtTimestamp'] as num?)?.toInt(),
       cameFromContinue: json['cameFromContinue'] as bool? ?? false,
       mal: json['mal'] as bool? ?? false,
       kitsu: json['kitsu'] as bool? ?? false,
@@ -130,6 +148,7 @@ Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
       'name': instance.name,
       'nameRomaji': instance.nameRomaji,
       'userPreferredName': instance.userPreferredName,
+      'nameNative': instance.nameNative,
       'cover': instance.cover,
       'banner': instance.banner,
       'relation': instance.relation,
@@ -157,6 +176,10 @@ Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
       'meanScore': instance.meanScore,
       'genres': instance.genres,
       'tags': instance.tags,
+      'spoilerTags': instance.spoilerTags,
+      'rankings': instance.rankings?.map((e) => e.toJson()).toList(),
+      'externalLinks': instance.externalLinks?.map((e) => e.toJson()).toList(),
+      'stats': instance.stats?.toJson(),
       'description': instance.description,
       'synonyms': instance.synonyms,
       'trailer': instance.trailer,
@@ -183,6 +206,7 @@ Map<String, dynamic> _$MediaToJson(Media instance) => <String, dynamic>{
       'kitsu': instance.kitsu,
       'idAnilist': instance.idAnilist,
       'idMAL': instance.idMAL,
+      'airingAtTimestamp': instance.airingAtTimestamp,
       'idKitsu': instance.idKitsu,
       'sourceData': instance.sourceData,
     };
