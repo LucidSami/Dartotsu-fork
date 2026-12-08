@@ -31,6 +31,7 @@ import 'NetworkManager/NetworkBridge.dart';
 import 'NetworkManager/NetworkManager.dart';
 import 'Preferences/PrefManager.dart';
 import 'Screens/Anime/AnimeScreen.dart';
+import 'Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import 'Screens/Error/ErrorScreen.dart';
 import 'Screens/Home/HomeScreen.dart';
 import 'Screens/HomeNavBar.dart';
@@ -111,6 +112,30 @@ Future init() async {
   await PrefManager.init();
   final client = Get.put(NetworkManager());
   final cookieManager = client.cookieManager;
+  unawaited(client.initUserAgent());
+
+  Completer<bool>? activeCloudflareSolve;
+  AnymeXRuntimeBridge.onSolveCloudflare = (url) async {
+    final existing = activeCloudflareSolve;
+    if (existing != null && !existing.isCompleted) {
+      return existing.future;
+    }
+    final context = Get.context;
+    if (context == null || !context.mounted) return false;
+    final completer = activeCloudflareSolve = Completer<bool>();
+    try {
+      final solved = await CloudflareHelper.openBypass(context, url: url);
+      completer.complete(solved);
+      return solved;
+    } catch (_) {
+      if (!completer.isCompleted) completer.complete(false);
+      return false;
+    } finally {
+      if (identical(activeCloudflareSolve, completer)) {
+        activeCloudflareSolve = null;
+      }
+    }
+  };
 
   await DartotsuExtensionBridge.init(
     getDirectory: PrefManager.getDirectory,

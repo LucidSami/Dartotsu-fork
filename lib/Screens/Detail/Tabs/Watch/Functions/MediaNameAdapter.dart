@@ -1,3 +1,5 @@
+import 'package:fuzzywuzzy/fuzzywuzzy.dart' as fw;
+
 enum SubDubType { sub, dub, none }
 
 /// Port of Dantotsu's `MediaNameAdapter.kt` with title normalization helpers
@@ -175,5 +177,84 @@ class MediaNameAdapter {
       score = (score - 25).clamp(0, 100);
     }
     return score;
+  }
+
+  static final RegExp _partCourRegex = RegExp(
+    r'\b(?:part|cour)\s*(\d+)\b|\b(\d+)(?:st|nd|rd|th)\s+cour\b',
+    caseSensitive: false,
+  );
+
+  static int? findPartNumber(String text) {
+    final m = _partCourRegex.firstMatch(text);
+    if (m == null) return null;
+    return int.tryParse(m.group(1) ?? m.group(2) ?? '');
+  }
+
+  /// Evaluates [candidateTitle] against all non-empty [targetTitles] in `[0.0, 1.0]`,
+  /// taking the best fuzzy match and applying season and part/cour mismatch penalties.
+  static double scoreAgainstTitles(
+    String? candidateTitle,
+    Iterable<String> targetTitles, [
+    int Function(String a, String b)? fuzzyRatio,
+  ]) {
+    if (candidateTitle == null || candidateTitle.trim().isEmpty) {
+      return 0.0;
+    }
+    final ratioFn = fuzzyRatio ?? fw.ratio;
+    final candSeason = findSeasonNumber(candidateTitle);
+    final candPart = findPartNumber(candidateTitle);
+    var best = 0.0;
+
+    for (final rawTarget in targetTitles) {
+      final target = rawTarget.trim();
+      if (target.isEmpty) continue;
+
+      final rawCand = candidateTitle.trim().toLowerCase();
+      final lowerTarget = target.toLowerCase();
+      var base = ratioFn(rawCand, lowerTarget);
+      final normCand = normalizeTitle(candidateTitle);
+      final normTarget = normalizeTitle(target);
+      if (normCand.isNotEmpty && normTarget.isNotEmpty) {
+        if (normCand == normTarget) {
+          base = 100;
+        } else {
+          final normScore = ratioFn(normCand, normTarget);
+          if (normScore > base) base = normScore;
+        }
+      }
+
+      var score = base / 100.0;
+      final targetSeason = findSeasonNumber(target);
+
+      if (targetSeason != null && candSeason != null) {
+        if (targetSeason != candSeason) {
+          score -= 0.45;
+        }
+      } else if (targetSeason != null && targetSeason > 1 && candSeason == null) {
+        score -= 0.25;
+      } else if ((targetSeason == null || targetSeason == 1) &&
+          candSeason != null &&
+          candSeason > 1) {
+        score -= 0.25;
+      }
+
+      final targetPart = findPartNumber(target);
+      if (targetPart != null && candPart != null && targetPart != candPart) {
+        score -= 0.20;
+      } else if (targetPart != null && targetPart > 1 && candPart == null) {
+        score -= 0.20;
+      } else if ((targetPart == null || targetPart == 1) &&
+          candPart != null &&
+          candPart > 1) {
+        score -= 0.20;
+      }
+
+      score = score.clamp(0.0, 1.0);
+      if (score > best) {
+        best = score;
+      }
+    }
+
+    return best;
   }
 }

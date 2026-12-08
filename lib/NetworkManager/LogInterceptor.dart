@@ -3,9 +3,10 @@ import 'package:get/get.dart';
 import 'package:rhttp/rhttp.dart';
 
 import '../Functions/Function.dart';
-import '../Screens/WebView/WebView.dart';
+import '../Widgets/CloudflareBypassWebView.dart';
 
 class LogInterceptor extends Interceptor {
+  static DateTime? _lastCfSnackAt;
   @override
   Future<InterceptorResult<HttpRequest>> beforeRequest(
     HttpRequest request,
@@ -47,14 +48,24 @@ class LogInterceptor extends Interceptor {
         ].contains(response.headerMap['server']?.toLowerCase());
 
     if (cloudflare) {
-      snackString(
-        '⚠️ Detected Cloudflare protection',
-        child: IconButton(
-          onPressed: () =>
-              navigateToPage(Get.context!, WebView(url: response.request.url)),
-          icon: const Icon(Icons.open_in_new_rounded, size: 24),
-        ),
-      );
+      final now = DateTime.now();
+      if (_lastCfSnackAt == null ||
+          now.difference(_lastCfSnackAt!) > const Duration(seconds: 5)) {
+        _lastCfSnackAt = now;
+        final ctx = Get.context;
+        snackString(
+          '⚠️ Detected Cloudflare protection',
+          child: ctx == null
+              ? null
+              : IconButton(
+                  onPressed: () => navigateToPage(
+                    ctx,
+                    CloudflareBypassWebView(url: response.request.url),
+                  ),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 24),
+                ),
+        );
+      }
     }
 
     return Interceptor.next();

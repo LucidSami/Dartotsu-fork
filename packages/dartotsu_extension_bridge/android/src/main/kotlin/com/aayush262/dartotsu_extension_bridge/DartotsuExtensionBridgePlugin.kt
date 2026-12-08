@@ -176,18 +176,31 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        pushActivityToHost(binding.activity)
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
         activity = null
+        pushActivityToHost(null)
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
         activity = binding.activity
+        pushActivityToHost(binding.activity)
     }
 
     override fun onDetachedFromActivity() {
         activity = null
+        pushActivityToHost(null)
+    }
+
+    private fun pushActivityToHost(act: Activity?) {
+        if (runtimeBridge == null) return
+        scope.launch {
+            try {
+                call("setActivity", act)
+            } catch (_: Throwable) {}
+        }
     }
 
     @Synchronized
@@ -486,6 +499,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             
             try {
                 call("initialize", ctx, settingsMap)
+                activity?.let { act ->
+                    try { call("setActivity", act) } catch (_: Throwable) {}
+                }
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to initialize RuntimeBridge: ${e.message}")
             }
@@ -888,12 +904,17 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                         call("csGetVideoList", ctx, apiName, url, parameters)
                     }
                     "deletePlugin" -> {
+                        val args = call.arguments as? Map<*, *>
                         val internalName = call.argument<String>("internalName")
-                            ?: (call.arguments as? Map<*, *>)?.get("internalName") as? String
-                            ?: return@launch withContext(Dispatchers.Main) {
-                                result.error("INVALID_ARG", "internalName required", null)
+                            ?: (args?.get("internalName") as? String)
+                        val path = call.argument<String>("path")
+                            ?: (args?.get("path") as? String)
+                        if (internalName.isNullOrBlank() && path.isNullOrBlank()) {
+                            return@launch withContext(Dispatchers.Main) {
+                                result.error("INVALID_ARG", "internalName or path required", null)
                             }
-                        call("csUnloadPlugin", internalName)
+                        }
+                        call("csUnloadPlugin", internalName ?: "", path)
                     }
                     "getExtensionSettings" -> {
                         val pluginName = call.argument<String>("pluginName")
@@ -1347,13 +1368,12 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 name.startsWith("android.") ||
                 name.startsWith("java.") ||
                 name.startsWith("javax.") ||
-                name.startsWith("kotlin.") ||
-                name.startsWith("kotlinx.") ||
                 name.startsWith("dalvik.") ||
                 name.startsWith("io.flutter.") ||
                 name.startsWith("org.json.") ||
                 name.startsWith("org.xml.") ||
-                name.startsWith("org.w3c.")
+                name.startsWith("org.w3c.") ||
+                name.startsWith("com.aayush262.dartotsu_extension_bridge.")
         }
 
         override fun loadClass(name: String?, resolve: Boolean): Class<*> {

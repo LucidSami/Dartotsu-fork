@@ -124,9 +124,19 @@ Future<void> downloadPackageFile(
   try {
     await temp.rename(destPath);
   } on FileSystemException {
-    // Windows won't rename onto an existing file — fall back to replace.
-    await temp.copy(destPath);
-    await temp.delete();
+    // Windows won't rename onto an existing file, and Android 14+ DEX/CS3
+    // files are marked read-only (0444) — delete first, then rename or copy.
+    if (await dest.exists()) {
+      try {
+        await dest.delete();
+      } catch (_) {}
+    }
+    try {
+      await temp.rename(destPath);
+    } on FileSystemException {
+      await temp.copy(destPath);
+      await temp.delete();
+    }
   }
 }
 

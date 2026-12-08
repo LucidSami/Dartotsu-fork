@@ -21,6 +21,7 @@ import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.plugins.RepositoryManager
 import com.lagradost.cloudstream3.plugins.AppCompatActivityWrapper
 import com.lagradost.cloudstream3.utils.DataStore
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
@@ -106,8 +107,22 @@ object RuntimeBridge {
         val sourcePlugin: String?,
         val iconUrl: String?,
         val internalName: String?,
-        val hasSettings: Boolean = false
+        val hasSettings: Boolean = false,
+        val version: String? = null
     )
+
+    @JvmStatic
+    fun setActivity(activity: Activity?) {
+        if (activity != null) {
+            lastKnownActivity = WeakReference(activity)
+            com.lagradost.cloudstream3.MainActivity.activity = activity
+            com.lagradost.cloudstream3.MainActivity.context = activity
+        } else {
+            lastKnownActivity = null
+            com.lagradost.cloudstream3.MainActivity.activity = null
+            com.lagradost.cloudstream3.MainActivity.context = null
+        }
+    }
 
     @JvmOverloads
     fun initialize(context: Context, settingsMap: Map<String, Any?>? = null) {
@@ -231,6 +246,7 @@ object RuntimeBridge {
     }
 
     fun getInstalledAnimeExtensions(context: Context, path: String? = null): List<Map<String, Any?>> {
+        sourceMethodsCache.entries.removeIf { it.key.endsWith("-true") }
         val extensions = extensionManager(context).fetchInstalledAnimeExtensions(path)
         
         extensions.forEach { ext ->
@@ -267,6 +283,7 @@ object RuntimeBridge {
     }
 
     fun getInstalledMangaExtensions(context: Context, path: String? = null): List<Map<String, Any?>> {
+        sourceMethodsCache.entries.removeIf { it.key.endsWith("-false") }
         val extensions = extensionManager(context).fetchInstalledMangaExtensions(path)
         
         extensions.forEach { ext ->
@@ -518,14 +535,37 @@ object RuntimeBridge {
                 artist = mediaMap["artist"] as? String
                 author = mediaMap["author"] as? String
                 genre = genreString
+                (mediaMap["fetch_type"] as? String)?.let { rawFetchType ->
+                    FetchType.values().firstOrNull { it.name.equals(rawFetchType, ignoreCase = true) }?.let {
+                        fetch_type = it
+                    }
+                }
                 parseMemoObject(mediaMap["memo"])?.let { memo = it }
             }
 
-            val details = runCatching { m.getDetails(anime) }.getOrNull()
+            var detailsError: Throwable? = null
+            val details = try {
+                m.getDetails(anime)
+            } catch (e: Throwable) {
+                detailsError = e
+                null
+            }
             if (details != null) {
                 runCatching { anime.copyFrom(details) }
+            } else if (detailsError?.message?.contains("CLOUDFLARE_CHALLENGE:") == true) {
+                throw detailsError
             }
-            val eps = if (isAnime) m.getEpisodeList(anime) else m.getChapterList(anime)
+            val eps = try {
+                if (isAnime) m.getEpisodeList(anime) else m.getChapterList(anime)
+            } catch (e: Throwable) {
+                if (detailsError != null && detailsError.message?.contains("CLOUDFLARE_CHALLENGE:") == true) {
+                    throw detailsError
+                }
+                throw e
+            }
+            if (eps.isEmpty() && detailsError != null && !com.anymex.runtimehost.aniyomi.isUnimplementedError(detailsError)) {
+                throw detailsError
+            }
 
             val resolvedTitle = details?.title?.takeIf { it.isNotBlank() } ?: anime.title
             val resolvedUrl = details?.url?.takeIf { it.isNotBlank() } ?: anime.url
@@ -849,6 +889,35 @@ object RuntimeBridge {
                             headersMap[reqHeaders.name(i)] = reqHeaders.value(i)
                         }
                     }
+                    if (headersMap.keys.none { it.equals("Cookie", ignoreCase = true) } && imageUrl.startsWith("http")) {
+                        val cookieStr = runCatching {
+                            val parsed = java.net.URI(imageUrl)
+                            val hostOrigin = "${parsed.scheme}://${parsed.host}"
+                            android.webkit.CookieManager.getInstance().getCookie(imageUrl)
+                                ?: android.webkit.CookieManager.getInstance().getCookie(hostOrigin)
+                        }.getOrNull()
+                        if (!cookieStr.isNullOrBlank()) {
+                            headersMap["Cookie"] = cookieStr
+                        }
+                    }
+                    if (imageUrl.startsWith("http")) {
+                        runCatching {
+                            val host = java.net.URI(imageUrl).host
+                            var customUa = System.getProperty("anymex.ua.$host")
+                            if (customUa.isNullOrBlank() && host != null) {
+                                val parts = host.split(".")
+                                if (parts.size >= 2) {
+                                    customUa = System.getProperty("anymex.ua.${parts.takeLast(2).joinToString(".")}")
+                                }
+                            }
+                            if (!customUa.isNullOrBlank()) {
+                                headersMap.keys.filter { it.equals("User-Agent", ignoreCase = true) }.toList().forEach {
+                                    headersMap.remove(it)
+                                }
+                                headersMap["User-Agent"] = customUa
+                            }
+                        }
+                    }
                     mapOf("url" to imageUrl, "headers" to headersMap)
                 }
             }
@@ -1040,59 +1109,105 @@ object RuntimeBridge {
             val success = PluginManager.loadPlugin(context, file)
             if (success) {
                 val pluginData = PluginManager.getPluginsOnline()
+                var registeredCount = 0
                 APIHolder.apis.forEach { provider ->
-                    if (provider.sourcePlugin == path || provider.sourcePlugin?.contains(file.name) == true) {
+                    if (provider.sourcePlugin == path || provider.sourcePlugin?.endsWith("/${file.name}") == true) {
                         val data = pluginData.firstOrNull { it.filePath == provider.sourcePlugin }
+                            ?: pluginData.firstOrNull { it.filePath == path }
                         val pluginInstance = PluginManager.plugins[provider.sourcePlugin]
+                            ?: PluginManager.plugins[path]
                         val hasSettings = (pluginInstance as? com.lagradost.cloudstream3.plugins.Plugin)?.openSettings != null
+                        val resolvedInternal = data?.internalName?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
                         csPathRegistry[provider.name] = path
                         csMetadataRegistry[provider.name] = ProviderMetadata(
                             id = provider.name,
                             name = provider.name,
                             mainUrl = provider.mainUrl,
                             lang = provider.lang,
-                            sourcePlugin = provider.sourcePlugin,
+                            sourcePlugin = provider.sourcePlugin ?: path,
                             iconUrl = data?.iconUrl,
-                            internalName = data?.internalName,
-                            hasSettings = hasSettings
+                            internalName = resolvedInternal,
+                            hasSettings = hasSettings,
+                            version = data?.version?.takeIf { it > 0 }?.toString()
                         )
-                        Log.d(TAG, "Registered CloudStream Provider: ${provider.name}")
+                        registeredCount++
+                        Log.d(TAG, "Registered CloudStream Provider: ${provider.name} (internal=$resolvedInternal)")
                     }
+                }
+                if (registeredCount == 0) {
+                    val data = pluginData.firstOrNull { it.filePath == path }
+                    val pluginInstance = PluginManager.plugins[path]
+                    val hasSettings = (pluginInstance as? com.lagradost.cloudstream3.plugins.Plugin)?.openSettings != null
+                    val fallbackName = data?.name?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
+                    val resolvedInternal = data?.internalName?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
+                    csPathRegistry[fallbackName] = path
+                    csMetadataRegistry[fallbackName] = ProviderMetadata(
+                        id = fallbackName,
+                        name = fallbackName,
+                        mainUrl = data?.url ?: "",
+                        lang = "all",
+                        sourcePlugin = path,
+                        iconUrl = data?.iconUrl,
+                        internalName = resolvedInternal,
+                        hasSettings = hasSettings,
+                        version = data?.version?.takeIf { it > 0 }?.toString()
+                    )
+                    Log.d(TAG, "Registered extractor-only CloudStream plugin: $fallbackName")
                 }
             }
             success
         }
     }
 
-    fun csUnloadPlugin(apiName: String): Boolean {
-        if (apiName.isBlank()) return false
-        
-        val provider = APIHolder.apis.find { it.name.equals(apiName, ignoreCase = true) }
-        val internalName = provider?.sourcePlugin ?: csMetadataRegistry[apiName]?.mainUrl ?: apiName
-        
-        Log.i(TAG, "Attempting to unload plugin: $apiName (Internal Path/ID: $internalName)")
+    @JvmOverloads
+    fun csUnloadPlugin(apiName: String, path: String? = null): Boolean {
+        if (apiName.isBlank() && path.isNullOrBlank()) return false
 
-        val removedCount = APIHolder.apis.count { 
-            it.name.equals(apiName, ignoreCase = true) || 
-            (it.sourcePlugin != null && it.sourcePlugin!!.endsWith(internalName, ignoreCase = true)) 
+        val matchedEntries = csMetadataRegistry.entries.filter { (key, meta) ->
+            (apiName.isNotBlank() && (
+                key.equals(apiName, ignoreCase = true) ||
+                meta.internalName?.equals(apiName, ignoreCase = true) == true ||
+                File(meta.sourcePlugin ?: "").nameWithoutExtension.equals(apiName, ignoreCase = true)
+            )) || (!path.isNullOrBlank() && meta.sourcePlugin == path)
         }
 
-        APIHolder.apis.removeIf { 
-            it.name.equals(apiName, ignoreCase = true) || 
-            (it.sourcePlugin != null && it.sourcePlugin!!.endsWith(internalName, ignoreCase = true)) 
+        val sourcePluginsToUnload = mutableSetOf<String>()
+        if (!path.isNullOrBlank()) sourcePluginsToUnload.add(path)
+        matchedEntries.mapNotNull { it.value.sourcePlugin }.forEach { sourcePluginsToUnload.add(it) }
+        APIHolder.apis.filter {
+            (apiName.isNotBlank() && it.name.equals(apiName, ignoreCase = true)) ||
+            (!path.isNullOrBlank() && it.sourcePlugin == path)
+        }.mapNotNull { it.sourcePlugin }.forEach { sourcePluginsToUnload.add(it) }
+
+        val keysToRemove = matchedEntries.map { it.key }.toMutableSet()
+        csMetadataRegistry.entries.filter { it.value.sourcePlugin in sourcePluginsToUnload }
+            .forEach { keysToRemove.add(it.key) }
+        keysToRemove.forEach {
+            csMetadataRegistry.remove(it)
+            csPathRegistry.remove(it)
         }
 
-        csMetadataRegistry.remove(apiName)
-        
-        val fileName = internalName.substringAfterLast("/")
-        if (fileName.length > 3) {
-            val extraRemoved = APIHolder.apis.count { it.sourcePlugin?.endsWith(fileName, ignoreCase = true) == true }
-            APIHolder.apis.removeIf { it.sourcePlugin?.endsWith(fileName, ignoreCase = true) == true }
-            Log.d(TAG, "Extra removal check for '$fileName' hit $extraRemoved providers")
+        val removedCount = APIHolder.apis.count {
+            (apiName.isNotBlank() && it.name.equals(apiName, ignoreCase = true)) ||
+            (it.sourcePlugin != null && it.sourcePlugin in sourcePluginsToUnload)
         }
 
-        PluginManager.unloadPlugin(internalName)
-        Log.i(TAG, "Unloaded $removedCount providers for plugin: $apiName")
+        APIHolder.apis.removeIf {
+            (apiName.isNotBlank() && it.name.equals(apiName, ignoreCase = true)) ||
+            (it.sourcePlugin != null && it.sourcePlugin in sourcePluginsToUnload)
+        }
+        APIHolder.allProviders.removeIf {
+            (apiName.isNotBlank() && it.name.equals(apiName, ignoreCase = true)) ||
+            (it.sourcePlugin != null && it.sourcePlugin in sourcePluginsToUnload)
+        }
+
+        sourcePluginsToUnload.forEach { sp ->
+            PluginManager.unloadPlugin(sp)
+        }
+        if (sourcePluginsToUnload.isEmpty() && apiName.isNotBlank()) {
+            PluginManager.unloadPlugin(apiName)
+        }
+        Log.i(TAG, "Unloaded $removedCount providers for plugin: $apiName (paths=$sourcePluginsToUnload)")
         return true
     }
 
@@ -1105,7 +1220,8 @@ object RuntimeBridge {
                 "language" to provider.lang,
                 "plugin" to (provider.sourcePlugin ?: ""),
                 "iconUrl" to (provider.iconUrl ?: ""),
-                "internalName" to (provider.internalName ?: provider.name),
+                "internalName" to (provider.internalName?.takeIf { it.isNotBlank() } ?: provider.name),
+                "version" to (provider.version ?: "1"),
                 "itemType" to 1,
                 "hasSettings" to provider.hasSettings,
             )
@@ -1179,13 +1295,13 @@ object RuntimeBridge {
         val job = scope.async {
             if (apiName != null) {
                 val provider = APIHolder.apis.find { it.name.equals(apiName, ignoreCase = true) }
-                    ?: return@async mapOf("list" to emptyList<Any>(), "hasNextPage" to false)
-                com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider).search(query, page)
+                    ?: throw IllegalArgumentException("Provider '$apiName' not found")
+                com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider).search(query, page, throwOnError = true)
             } else {
                 val allItems = APIHolder.apis.flatMap { provider ->
                     @Suppress("UNCHECKED_CAST")
                     com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider)
-                        .search(query, page)["list"] as? List<Map<String, Any?>> ?: emptyList()
+                        .search(query, page, throwOnError = false)["list"] as? List<Map<String, Any?>> ?: emptyList()
                 }
                 mapOf("list" to allItems, "hasNextPage" to false)
             }
@@ -1208,14 +1324,9 @@ object RuntimeBridge {
     ): Map<String, Any?> {
         val token = parameters?.get("token") as? String
         val job = scope.async {
-            try {
-                val provider = APIHolder.apis.find { it.name.equals(apiName, ignoreCase = true) }
-                    ?: return@async mapOf("title" to null, "url" to url, "error" to "Provider not found")
-                com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider).getDetails(url) ?: emptyMap()
-            } catch (e: Exception) {
-                Log.e(TAG, "csGetDetail failed: ${e.message}")
-                mapOf("title" to null, "url" to url, "error" to e.message)
-            }
+            val provider = APIHolder.apis.find { it.name.equals(apiName, ignoreCase = true) }
+                ?: throw IllegalArgumentException("Provider '$apiName' not found")
+            com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider).getDetails(url)
         }
         if (token != null) activeRequests[token] = job
         return try {
@@ -1359,7 +1470,8 @@ object RuntimeBridge {
         "update_strategy" to update_strategy.name,
         "fetch_type" to fetch_type.name,
         "season_number" to season_number,
-        "initialized" to initialized
+        "initialized" to initialized,
+        "memo" to memo.takeIf { it.isNotEmpty() }?.toString()
     )
 
     private fun videoToMap(it: Video, httpSource: AnimeHttpSource? = null): Map<String, Any?> {

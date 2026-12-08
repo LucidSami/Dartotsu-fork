@@ -37,6 +37,13 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     abstract val baseUrl: String
 
+    /**
+     * Returns the base (home) URL of the website as a string.
+     *
+     * @since extensions-lib 17
+     */
+    open fun getHomeUrl(): String = baseUrl
+
     open val versionId = 1
 
     override val id by lazy { generateId(name, lang, versionId) }
@@ -157,7 +164,7 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     override suspend fun getSeasonList(anime: SAnime): List<SAnime> {
         return client.newCall(seasonListRequest(anime))
             .awaitSuccess()
-            .let { response ->
+            .use { response ->
                 seasonListParse(response)
             }
     }
@@ -172,7 +179,7 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
         return client.newCall(hosterListRequest(episode))
             .awaitSuccess()
-            .let { response ->
+            .use { response ->
                 hosterListParse(response)
             }
     }
@@ -187,7 +194,7 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     override suspend fun getVideoList(hoster: Hoster): List<Video> {
         return client.newCall(videoListRequest(hoster))
             .awaitSuccess()
-            .let { response ->
+            .use { response ->
                 videoListParse(response, hoster)
             }
     }

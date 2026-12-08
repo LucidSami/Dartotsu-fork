@@ -68,7 +68,10 @@ object PluginManager {
 
     private fun updatePluginData(data: PluginData) {
         val plugins = getPluginsOnline().toMutableList()
-        val index = plugins.indexOfFirst { it.internalName == data.internalName }
+        val index = plugins.indexOfFirst {
+            it.filePath == data.filePath ||
+                (data.internalName.isNotBlank() && it.internalName == data.internalName)
+        }
         if (index != -1) {
             plugins[index] = data
         } else {
@@ -152,25 +155,29 @@ object PluginManager {
         }
         val filePath = file.absolutePath
 
+        if (plugins.containsKey(filePath)) {
+            runCatching { unloadPlugin(filePath) }
+        }
+
         val pluginData = getPluginsOnline().firstOrNull { it.filePath == filePath }
-        if (pluginData?.isDisabled == true || pluginData?.isDownloaded == false) {
-            Log.w(PLUGIN_TAG, "Plugin ${file.absolutePath} is disabled or not fully downloaded.")
+        if (pluginData?.isDisabled == true) {
+            Log.w(PLUGIN_TAG, "Plugin ${file.absolutePath} is disabled.")
             return false
         }
 
         try {
             Log.i(PLUGIN_TAG, "Loading plugin from ${file.absolutePath}")
-            file.setReadOnly() // Required for Android 13+ to prevent SecurityException
-            val loader = PathClassLoader(filePath, PluginManager::class.java.classLoader)
-            
-            // Search for manifest
-            val manifestUrl = loader.getResource("manifest.json")
-            if (manifestUrl == null) {
-                Log.e(PLUGIN_TAG, "Plugin ${file.name} does not contain manifest.json")
-                return false
+            file.setReadOnly() // Required for Android 14+ to prevent SecurityException
+
+            val manifestText = java.util.zip.ZipFile(file).use { zip ->
+                val entry = zip.getEntry("manifest.json") ?: zip.getEntry("plugins.manifest")
+                if (entry == null) {
+                    Log.e(PLUGIN_TAG, "Plugin ${file.name} does not contain manifest.json or plugins.manifest")
+                    return false
+                }
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
             }
 
-            val manifestText = manifestUrl.openStream().bufferedReader().use { it.readText() }
             val manifest = try {
                 Gson().fromJson(manifestText, BasePlugin.Manifest::class.java)
             } catch (e: Throwable) {
@@ -192,10 +199,20 @@ object PluginManager {
                 }
             }
 
-            Log.i(PLUGIN_TAG, "Parsed manifest: ${manifest.name} v${manifest.version}")
+            val resolvedName = (manifest.name as String?)?.takeIf { it.isNotBlank() }
+                ?: file.nameWithoutExtension
+            val resolvedClassName = (manifest.pluginClassName as String?)?.trim()
+            if (resolvedClassName.isNullOrBlank()) {
+                Log.e(PLUGIN_TAG, "Plugin ${file.name} manifest has empty pluginClassName")
+                return false
+            }
+
+            Log.i(PLUGIN_TAG, "Parsed manifest: $resolvedName v${manifest.version} ($resolvedClassName)")
+
+            val loader = PathClassLoader(filePath, PluginManager::class.java.classLoader)
 
             @Suppress("UNCHECKED_CAST")
-            val pluginClass = loader.loadClass(manifest.pluginClassName) as Class<out BasePlugin?>
+            val pluginClass = loader.loadClass(resolvedClassName) as Class<out BasePlugin?>
             val pluginInstance: BasePlugin = pluginClass.getDeclaredConstructor().newInstance() as BasePlugin
 
             plugins[filePath] = pluginInstance
@@ -216,24 +233,32 @@ object PluginManager {
                     Log.e(PLUGIN_TAG, "Failed to load resources for plugin $filePath", e)
                 }
 
+                val act = com.anymex.runtimehost.RuntimeBridge.resolveActivity(context)
+                if (act != null) {
+                    com.lagradost.cloudstream3.MainActivity.activity = act
+                    com.lagradost.cloudstream3.MainActivity.context = act
+                }
                 val loadContext = (context as? AppCompatActivity)
                     ?: com.anymex.runtimehost.RuntimeBridge.resolveAppCompatActivity(context)
-                    ?: context
-                pluginInstance.load(loadContext)
+                    ?: AppCompatActivityWrapper(act ?: context)
+                withContext(Dispatchers.Main) {
+                    pluginInstance.load(loadContext)
+                }
             } else {
-                pluginInstance.load() // For BasePlugin
+                withContext(Dispatchers.Main) {
+                    pluginInstance.load() // For BasePlugin
+                }
             }
 
-            if (pluginData == null) {
-                // Was not tracked yet, store data
+            if (pluginData == null || pluginData.internalName.isBlank()) {
                 updatePluginData(
                     PluginData(
-                        internalName = manifest.name,
-                        name = manifest.name,
-                        tvTypes = manifest.tvTypes,
+                        internalName = resolvedName,
+                        name = resolvedName,
+                        tvTypes = manifest.tvTypes ?: emptyList(),
                         version = manifest.version,
-                        url = "",
-                        iconUrl = "",
+                        url = pluginData?.url ?: "",
+                        iconUrl = pluginData?.iconUrl ?: "",
                         filePath = filePath,
                         isDisabled = false,
                         isDownloaded = true
@@ -243,8 +268,9 @@ object PluginManager {
 
             return true
 
-        } catch (e: Exception) {
-            Log.e(PLUGIN_TAG, "Error loading plugin ${file.absolutePath}", e)
+        } catch (e: Throwable) {
+            Log.e(PLUGIN_TAG, "Error loading plugin ${file.absolutePath}: ${e.message}", e)
+            runCatching { unloadPlugin(filePath) }
             return false
         }
     }

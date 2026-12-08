@@ -39,7 +39,26 @@ fun String.normalizeUrl(): String {
 
 fun normalizeMediaUrl(url: String, baseUrl: String? = null): String {
     if (url.isBlank()) return url
-    return url.trim()
+    val trimmed = url.trim()
+    val beforeQuery = trimmed.substringBefore('?')
+    val lastHttp = maxOf(beforeQuery.lastIndexOf("https://"), beforeQuery.lastIndexOf("http://"))
+    var cleanUrl = if (lastHttp > 0) trimmed.substring(lastHttp) else trimmed
+
+    if (cleanUrl.startsWith("//")) {
+        cleanUrl = "https:$cleanUrl"
+    }
+
+    if (!baseUrl.isNullOrBlank()) {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        if (cleanBase.isNotEmpty() && cleanUrl.startsWith(cleanBase)) {
+            val rest = cleanUrl.substring(cleanBase.length)
+            if (rest.isEmpty() || rest.startsWith("/") || rest.startsWith("?") || rest.startsWith("#")) {
+                return rest.ifEmpty { "/" }
+            }
+        }
+    }
+
+    return cleanUrl
 }
 
 fun resolveUrl(base: String, path: String): String {

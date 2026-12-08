@@ -90,3 +90,36 @@ interface AniyomiSourceMethods {
     fun setupPreferenceScreen(screen: PreferenceScreen)
     fun getHttpSource(): Any? = null
 }
+
+internal fun isUnimplementedError(t: Throwable): Boolean {
+    if (t is UnsupportedOperationException ||
+        t is NotImplementedError ||
+        t is NoSuchMethodError ||
+        t is AbstractMethodError ||
+        t.message == "Stub!"
+    ) {
+        return true
+    }
+    val cause = t.cause
+    return cause != null && cause !== t && isUnimplementedError(cause)
+}
+
+internal fun hasCustomMethod(
+    instance: Any,
+    baseClass: Class<*>,
+    methodName: String,
+    vararg parameterTypes: Class<*>,
+): Boolean {
+    var current: Class<*>? = instance.javaClass
+    while (current != null && current != baseClass && current != Any::class.java) {
+        try {
+            current.getDeclaredMethod(methodName, *parameterTypes)
+            return true
+        } catch (_: NoSuchMethodException) {
+            current = current.superclass
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+    return false
+}

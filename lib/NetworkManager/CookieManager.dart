@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as webview;
 import 'package:rhttp/rhttp.dart';
 
@@ -194,20 +195,65 @@ class CookieManager extends Interceptor {
     HttpRequest request,
   ) async {
     final uri = Uri.parse(request.url);
+    final host = normalizeDomain(uri.host);
 
-    final cookies = getValidCookies(uri);
+    final cookieMap = <String, String>{};
+    for (final c in getValidCookies(uri)) {
+      cookieMap[c.name] = c.value;
+    }
 
-    if (cookies.isEmpty) {
+    final bridgeCookies = _lookupHostMap(AnymeXRuntimeBridge.cookiesMap, host);
+    if (bridgeCookies != null && bridgeCookies.isNotEmpty) {
+      for (final part in bridgeCookies.split(';')) {
+        final trimmed = part.trim();
+        final eq = trimmed.indexOf('=');
+        if (eq > 0) {
+          cookieMap[trimmed.substring(0, eq).trim()] =
+              trimmed.substring(eq + 1).trim();
+        }
+      }
+    }
+
+    var headers = request.headers ?? HttpHeaders.empty;
+
+    final bridgeUa = _lookupHostMap(AnymeXRuntimeBridge.userAgentMap, host);
+    if (bridgeUa != null && bridgeUa.isNotEmpty) {
+      final hasExplicitUa = headers.containsKey(HttpHeaderName.userAgent);
+      if (!hasExplicitUa) {
+        headers = headers
+            .copyWithoutRaw("user-agent")
+            .copyWithRaw(name: "user-agent", value: bridgeUa);
+      }
+    }
+
+    if (cookieMap.isNotEmpty) {
+      final header =
+          cookieMap.entries.map((e) => "${e.key}=${e.value}").join("; ");
+      headers = headers
+          .copyWithoutRaw("cookie")
+          .copyWithRaw(name: "cookie", value: header);
+    }
+
+    if (cookieMap.isEmpty && (bridgeUa == null || bridgeUa.isEmpty)) {
       return Interceptor.next(request);
     }
 
-    final header = cookies.map((e) => "${e.name}=${e.value}").join("; ");
-
-    final headers = (request.headers ?? HttpHeaders.empty)
-        .copyWithoutRaw("cookie")
-        .copyWithRaw(name: "cookie", value: header);
-
     return Interceptor.next(request.copyWith(headers: headers));
+  }
+
+  static String? _lookupHostMap(Map<String, String> map, String host) {
+    if (map.isEmpty) return null;
+    if (host.isNotEmpty) {
+      var candidate = host.toLowerCase();
+      while (candidate.isNotEmpty) {
+        final exact = map[candidate];
+        if (exact != null && exact.isNotEmpty) return exact;
+        final dot = candidate.indexOf('.');
+        if (dot == -1) break;
+        candidate = candidate.substring(dot + 1);
+      }
+    }
+    return map[''];
   }
 
   @override

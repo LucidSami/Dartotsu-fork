@@ -123,20 +123,42 @@ class CloudStreamDesktopExtensions extends Extension {
   }
 
   Future<void> _addRepoImpl(String repoUrl, ItemType type) async {
-    final uri = Uri.tryParse(repoUrl);
+    var inputUrl = repoUrl.trim();
+    if (inputUrl.startsWith('cloudstreamrepo://')) {
+      inputUrl = inputUrl.substring('cloudstreamrepo://'.length).trim();
+    }
+    if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
+      inputUrl = inputUrl
+          .replaceFirst('github.com', 'raw.githubusercontent.com')
+          .replaceFirst('/blob/', '/');
+    } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
+      inputUrl = inputUrl
+          .replaceFirst('github.com', 'raw.githubusercontent.com')
+          .replaceFirst('/tree/', '/');
+    }
+    if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
+      if (!inputUrl.contains('.') && !inputUrl.contains('/') && !inputUrl.contains(':')) {
+        inputUrl = 'https://cutt.ly/$inputUrl';
+      } else {
+        inputUrl = 'https://$inputUrl';
+      }
+    }
+    inputUrl = inputUrl.replaceAll(' ', '%20');
+
+    final uri = Uri.tryParse(inputUrl);
     if (uri == null || !uri.hasScheme) {
       throw Exception("Invalid repo URL");
     }
 
     final repos = loadRepos(type);
 
-    if (repos.any((r) => r.url == repoUrl)) {
+    if (repos.any((r) => r.url == inputUrl)) {
       return;
     }
 
     final res = await _client
-        .get(Uri.parse(repoUrl))
-        .timeout(const Duration(seconds: 10));
+        .get(Uri.parse(inputUrl))
+        .timeout(const Duration(seconds: 15));
 
     if (res.statusCode != 200) {
       throw Exception("Repo returned ${res.statusCode}");
@@ -148,12 +170,26 @@ class CloudStreamDesktopExtensions extends Extension {
       final pluginLists = decoded["pluginLists"];
 
       if (pluginLists is List) {
-        for (final subRepo in pluginLists.cast<String>()) {
+        var addedCount = 0;
+        Object? lastErr;
+        for (final rawSub in pluginLists) {
+          final subRepo = rawSub?.toString().trim() ?? '';
+          if (subRepo.isEmpty) continue;
+          final resolvedSub = subRepo.startsWith('http://') ||
+                  subRepo.startsWith('https://') ||
+                  subRepo.startsWith('cloudstreamrepo://')
+              ? subRepo
+              : Uri.parse(inputUrl).resolve(subRepo).toString();
           try {
-            await _addRepoImpl(subRepo, type);
+            await _addRepoImpl(resolvedSub, type);
+            addedCount++;
           } catch (e) {
-            Logger.log("Failed to add $subRepo: $e");
+            lastErr = e;
+            Logger.log("Failed to add $resolvedSub: $e");
           }
+        }
+        if (pluginLists.isNotEmpty && addedCount == 0 && lastErr != null) {
+          throw lastErr;
         }
         return;
       }
@@ -165,10 +201,10 @@ class CloudStreamDesktopExtensions extends Extension {
       throw Exception("Invalid CloudStream repository");
     }
 
-    final parsed = await compute(_parseExtensions, (res.body, repoUrl, type));
+    final parsed = await compute(_parseExtensions, (res.body, inputUrl, type));
     final repo = Repo(
-      name: repoNameFromUrl(repoUrl),
-      url: repoUrl,
+      name: repoNameFromUrl(inputUrl),
+      url: inputUrl,
       extensions: parsed.length.toString(),
     );
 
@@ -178,15 +214,8 @@ class CloudStreamDesktopExtensions extends Extension {
     await selectRepo(repo, type);
   }
 
-  // Repo JSON `name` fields are publisher-controlled and used directly as a
-  // filesystem path component below - path.join() does not collapse ".."
-  // segments (the OS resolves them at open time), so an unsanitized name
-  // containing "/" or "\" could write/delete outside the extensions
-  // directory. Applied identically at install (write) and uninstall
-  // (match) so both agree on the resulting on-disk basename. Same fix as
-  // CloudStreamAndroid/CloudStreamExtensions.dart.
   String _safeFileBaseName(String name) {
-    final sanitized = name.replaceAll(RegExp(r'[\\/]'), '_').trim();
+    final sanitized = name.replaceAll(RegExp(r'[^a-zA-Z0-9.\-_]'), '_').trim();
     if (sanitized.isEmpty || RegExp(r'^\.+$').hasMatch(sanitized)) {
       return 'extension';
     }
@@ -270,10 +299,12 @@ class CloudStreamDesktopExtensions extends Extension {
       useCustomPath: true,
     );
 
+    final rawExt = path.extension(Uri.parse(pluginUrl).path).toLowerCase();
+    final suffix = (rawExt == '.jar' || rawExt == '.cs3') ? rawExt : '.cs3';
     final file = File(
       path.join(
         dir!.path,
-        "${_safeFileBaseName(s.name ?? s.id ?? 'extension')}${path.extension(Uri.parse(pluginUrl).path)}",
+        "${_safeFileBaseName(s.internalName ?? s.name ?? s.id ?? 'extension')}$suffix",
       ),
     );
 
@@ -462,28 +493,48 @@ class CloudStreamDesktopExtensions extends Extension {
   ) {
     final (body, repoUrl, _) = args;
 
-    final decoded = jsonDecode(body) as List;
+    final decoded = jsonDecode(body);
+    if (decoded is! List) return const [];
 
-    return decoded
-        .map<Source>((e) {
-          final json = e as Map<String, dynamic>;
+    final results = <Source>[];
+    for (final e in decoded) {
+      if (e is! Map) continue;
+      final json = Map<String, dynamic>.from(e);
+      final rawStatus = json['status'];
+      final statusInt = rawStatus is int
+          ? rawStatus
+          : int.tryParse(rawStatus?.toString() ?? '');
+      if (statusInt == 0) continue;
 
-          return CdSource(
-            id: (json["name"] ?? json["internalName"]).toString().toLowerCase(),
-            name: json["name"],
-            baseUrl: json["url"],
-            lang: json["language"],
-            iconUrl: json["iconUrl"],
-            isNsfw: json["isNsfw"] ?? false,
-            version: json["version"]?.toString(),
-            versionLast: json["version"]?.toString(),
-            itemType: ItemType.anime,
-            repo: repoUrl,
-            internalName: json["internalName"] ?? json["name"],
-            pluginUrl: json["url"],
-          );
-        })
-        .toList(growable: false);
+      final rawPluginUrl =
+          (json['url'] ?? json['downloadUrl'] ?? json['pluginUrl'])?.toString().trim();
+      if (rawPluginUrl == null || rawPluginUrl.isEmpty) continue;
+
+      final rawLang = json['language']?.toString().trim();
+      final tvTypes = (json['tvTypes'] as List?)
+          ?.map((t) => t.toString().toUpperCase())
+          .toList();
+      final isNsfw = json['isNsfw'] == true ||
+          (tvTypes?.contains('NSFW') ?? false);
+      final internal = (json['internalName'] ?? json['name'] ?? '').toString();
+      final displayName = (json['name'] ?? json['internalName'] ?? '').toString();
+
+      results.add(CdSource(
+        id: (internal.isNotEmpty ? internal : displayName).toLowerCase(),
+        name: displayName,
+        baseUrl: rawPluginUrl,
+        lang: (rawLang == null || rawLang.isEmpty) ? 'all' : rawLang,
+        iconUrl: json['iconUrl']?.toString(),
+        isNsfw: isNsfw,
+        version: json['version']?.toString(),
+        versionLast: json['version']?.toString(),
+        itemType: ItemType.anime,
+        repo: repoUrl,
+        internalName: internal,
+        pluginUrl: rawPluginUrl,
+      ));
+    }
+    return List<Source>.unmodifiable(results);
   }
 
   @override

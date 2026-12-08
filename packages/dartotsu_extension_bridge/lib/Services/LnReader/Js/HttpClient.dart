@@ -8,7 +8,8 @@ import '../../../NetworkClient.dart';
 
 class JsHttpClient {
   late JavascriptRuntime runtime;
-  JsHttpClient(this.runtime);
+  final String? baseUrl;
+  JsHttpClient(this.runtime, {this.baseUrl});
 
   InterceptedClient? _client;
 
@@ -16,22 +17,22 @@ class JsHttpClient {
     InterceptedClient client() => _client ??= MClient.init();
 
     runtime.onMessage('http_head', (dynamic args) async {
-      return await _toHttpResponse(client(), "HEAD", args);
+      return await _toHttpResponse(client(), "HEAD", args, baseUrl: baseUrl);
     });
     runtime.onMessage('http_get', (dynamic args) async {
-      return await _toHttpResponse(client(), "GET", args);
+      return await _toHttpResponse(client(), "GET", args, baseUrl: baseUrl);
     });
     runtime.onMessage('http_post', (dynamic args) async {
-      return await _toHttpResponse(client(), "POST", args);
+      return await _toHttpResponse(client(), "POST", args, baseUrl: baseUrl);
     });
     runtime.onMessage('http_put', (dynamic args) async {
-      return await _toHttpResponse(client(), "PUT", args);
+      return await _toHttpResponse(client(), "PUT", args, baseUrl: baseUrl);
     });
     runtime.onMessage('http_delete', (dynamic args) async {
-      return await _toHttpResponse(client(), "DELETE", args);
+      return await _toHttpResponse(client(), "DELETE", args, baseUrl: baseUrl);
     });
     runtime.onMessage('http_patch', (dynamic args) async {
-      return await _toHttpResponse(client(), "PATCH", args);
+      return await _toHttpResponse(client(), "PATCH", args, baseUrl: baseUrl);
     });
     runtime.evaluate('''
 class Headers {
@@ -151,13 +152,16 @@ async function fetchApi(url, init) {
   return new Response(url, result);
 }
 
-// @libs/fetch also exports fetchText: a `.text()` shortcut that never throws.
+// @libs/fetch also exports fetchText: a `.text()` shortcut that never throws (except Cloudflare challenges).
 async function fetchText(url, init, _encoding) {
   try {
     var res = await fetchApi(url, init);
     if (!res.ok) return "";
     return await res.text();
   } catch (e) {
+    if (String(e).indexOf("CLOUDFLARE_CHALLENGE") !== -1) {
+      throw e;
+    }
     return "";
   }
 }
@@ -177,15 +181,20 @@ var fetch = fetchApi;
 Future<String> _toHttpResponse(
   http.Client client,
   String method,
-  List args,
-) async {
-  final url = args[0] as String;
+  List args, {
+  String? baseUrl,
+}) async {
+  final rawUrl = args[0] as String;
+  final resolvedUri =
+      (!rawUrl.startsWith('http://') &&
+          !rawUrl.startsWith('https://') &&
+          baseUrl != null &&
+          baseUrl.isNotEmpty)
+      ? Uri.parse(baseUrl).resolve(rawUrl)
+      : Uri.parse(rawUrl);
+  final url = resolvedUri.toString();
   final headers = (args[1] as Map?)?.toMapStringString ?? <String, String>{};
 
-  if (!headers.keys.any((k) => k.toLowerCase() == 'user-agent')) {
-    headers['User-Agent'] =
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-  }
   if (!headers.keys.any((k) => k.toLowerCase() == 'accept')) {
     headers['Accept'] =
         'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8';
@@ -264,7 +273,7 @@ Future<String> _toHttpResponse(
     }
   }
 
-  final request = http.Request(method, Uri.parse(url));
+  final request = http.Request(method, resolvedUri);
   request.headers.addAll(headers);
   if (requestBody != null) {
     request.body = requestBody;
@@ -273,9 +282,26 @@ Future<String> _toHttpResponse(
   final response = await client.send(request);
   final bodyBytes = await response.stream.toBytes();
   final responseBody = utf8.decode(bodyBytes, allowMalformed: true);
+  final finalUrl = response.request?.url.toString() ?? url;
+
+  if (response.statusCode == 403 || response.statusCode == 503) {
+    final server = response.headers['server']?.toLowerCase() ?? '';
+    final cfMitigated = response.headers['cf-mitigated']?.toLowerCase() ?? '';
+    final lowerBody = responseBody.toLowerCase();
+    final isCloudflare =
+        server.contains('cloudflare') ||
+        cfMitigated == 'challenge' ||
+        lowerBody.contains('just a moment') ||
+        lowerBody.contains('cf-browser-verification') ||
+        lowerBody.contains('_cf_chl_opt') ||
+        lowerBody.contains('challenges.cloudflare.com');
+    if (isCloudflare) {
+      throw Exception('CLOUDFLARE_CHALLENGE:$finalUrl');
+    }
+  }
 
   final resMap = <String, dynamic>{
-    'url': response.request?.url.toString() ?? url,
+    'url': finalUrl,
     'statusCode': response.statusCode,
     'reasonPhrase': response.reasonPhrase,
     'isRedirect': response.isRedirect,

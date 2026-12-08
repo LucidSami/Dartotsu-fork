@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:http_interceptor/http_interceptor.dart';
 
+import 'AnymeXBridge.dart';
 import 'ExtensionBridge.dart';
 
 class MClient {
@@ -54,11 +56,25 @@ class MClient {
     var client =
         reqcopyWith?["useDartHttpClient"] == true || appHttpClient == null
         ? _sharedFallbackClient()
-        : appHttpClient;
+        : _SafeNonClosingClient(appHttpClient);
     return InterceptedClient.build(
       client: client,
       interceptors: [_NetworkContextInterceptor(reqcopyWith)],
     );
+  }
+}
+
+class _SafeNonClosingClient extends http.BaseClient {
+  final http.Client _inner;
+  _SafeNonClosingClient(this._inner);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      _inner.send(request);
+
+  @override
+  void close() {
+    // Do not close the host application's shared HTTP client.
   }
 }
 
@@ -107,23 +123,74 @@ class _NetworkContextInterceptor implements HttpInterceptor {
 
     final network = DartotsuExtensionBridge.context.network;
     final headerNames = request.headers.keys.map((k) => k.toLowerCase());
+    final host = request.url.host.toLowerCase();
 
     if (!headerNames.contains('user-agent')) {
-      final ua = network?.userAgent;
+      final bridgeUa = _lookupHostMap(
+        AnymeXRuntimeBridge.userAgentMap,
+        host,
+        allowEmptyFallback: true,
+      );
+      final ua = (bridgeUa != null && bridgeUa.isNotEmpty)
+          ? bridgeUa
+          : network?.userAgent;
       request.headers['User-Agent'] = (ua != null && ua.isNotEmpty)
           ? ua
           : defaultUserAgent;
     }
 
-    if (network != null && !headerNames.contains('cookie')) {
-      final raw = await network.getCookies(request.url.toString());
-      final header = cookieHeaderFromStoredCookies(raw);
-      if (header != null && header.isNotEmpty) {
-        request.headers['Cookie'] = header;
+    if (!headerNames.contains('cookie')) {
+      final merged = <String, String>{};
+      if (network != null) {
+        final raw = await network.getCookies(request.url.toString());
+        final header = cookieHeaderFromStoredCookies(raw);
+        if (header != null && header.isNotEmpty) {
+          for (final part in header.split(';')) {
+            final idx = part.indexOf('=');
+            if (idx > 0) {
+              merged[part.substring(0, idx).trim()] =
+                  part.substring(idx + 1).trim();
+            }
+          }
+        }
+      }
+      final bridgeCookies = _lookupHostMap(
+        AnymeXRuntimeBridge.cookiesMap,
+        host,
+      );
+      if (bridgeCookies != null && bridgeCookies.isNotEmpty) {
+        for (final part in bridgeCookies.split(';')) {
+          final idx = part.indexOf('=');
+          if (idx > 0) {
+            merged[part.substring(0, idx).trim()] =
+                part.substring(idx + 1).trim();
+          }
+        }
+      }
+      if (merged.isNotEmpty) {
+        request.headers['Cookie'] =
+            merged.entries.map((e) => '${e.key}=${e.value}').join('; ');
       }
     }
 
     return request;
+  }
+
+  static String? _lookupHostMap(
+    Map<String, String> map,
+    String host, {
+    bool allowEmptyFallback = false,
+  }) {
+    if (map.isEmpty) return null;
+    var candidate = host;
+    while (candidate.isNotEmpty) {
+      final exact = map[candidate];
+      if (exact != null && exact.isNotEmpty) return exact;
+      final dot = candidate.indexOf('.');
+      if (dot == -1) break;
+      candidate = candidate.substring(dot + 1);
+    }
+    return allowEmptyFallback ? map[''] : null;
   }
 
   @override
@@ -202,6 +269,9 @@ final _dohCache = <String, (InternetAddress address, DateTime expires)>{};
 HttpClient? _dohClient;
 
 Future<InternetAddress?> _resolveViaDoh(String dohUrl, String host) async {
+  final literal = InternetAddress.tryParse(host);
+  if (literal != null) return literal;
+
   final cached = _dohCache[host];
   if (cached != null && cached.$2.isAfter(DateTime.now())) {
     return cached.$1;

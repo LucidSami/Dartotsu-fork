@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartotsu_extension_bridge/ExtensionBridge.dart';
+import 'package:get/get.dart';
 
+import '../Preferences/PrefManager.dart';
 import 'CookieManager.dart';
 import 'DnsManager.dart';
+import 'NetworkManager.dart';
 
 class AppBridgeNetwork implements BridgeNetwork {
   final CookieManager cookieManager;
@@ -12,15 +15,23 @@ class AppBridgeNetwork implements BridgeNetwork {
   AppBridgeNetwork(this.cookieManager);
 
   @override
-  String? get dns => DohProvider.cloudflare.url;
+  String? get dns {
+    final useDoh = loadCustomData<bool>('enableDoh', defaultValue: false) == true;
+    return useDoh ? DohProvider.cloudflare.url : null;
+  }
 
   @override
   String? get proxy => null;
 
   @override
-  String? get userAgent => Platform.isAndroid
-      ? "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-      : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+  String? get userAgent {
+    if (Get.isRegistered<NetworkManager>()) {
+      return Get.find<NetworkManager>().userAgent;
+    }
+    return Platform.isAndroid
+        ? "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+  }
 
   @override
   Future<String?> getCookies(String url) async {

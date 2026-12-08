@@ -5,6 +5,7 @@ import 'package:get/get_rx/src/rx_types/rx_types.dart';
 import '../../../../../DataClass/Media.dart';
 import '../../../../../Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
 import '../BaseParser.dart';
+import '../Functions/CloudflareHelper.dart';
 import 'Widget/MangaCompactSettings.dart';
 
 import '../Functions/ChapterOrdering.dart';
@@ -86,6 +87,21 @@ class MangaParser extends BaseParser {
     );
   }
 
+  @override
+  Future<void> retryAfterCloudflare(Media mediaData) async {
+    final activeSource = source.value;
+    if (activeSource == null) return;
+    currentMedia = mediaData;
+    error.value = null;
+    final matched = selectedMedia.value;
+    if (matched != null && matched.url != null) {
+      chapterList.value = null;
+      getChapter(matched, activeSource);
+    } else {
+      await searchMedia(activeSource, mediaData);
+    }
+  }
+
   void getChapter(DMedia? media, Source source) async {
     if (media == null || media.url == null) {
       chapterList.value = <DEpisode>[];
@@ -97,7 +113,9 @@ class MangaParser extends BaseParser {
     try {
       m = await source.methods.getDetail(media);
     } catch (e, c) {
-      if (media.url != null &&
+      Object detailErr = e;
+      if (!CloudflareHelper.isCloudflareError(e) &&
+          media.url != null &&
           !media.url!.startsWith('http://') &&
           !media.url!.startsWith('https://') &&
           !media.url!.startsWith('/')) {
@@ -113,9 +131,23 @@ class MangaParser extends BaseParser {
             memo: media.memo,
           );
           m = await source.methods.getDetail(fixedMedia);
-        } catch (_) {}
+        } catch (e2) {
+          detailErr = e2;
+        }
       }
       if (m == null) {
+        if (CloudflareHelper.isCloudflareError(detailErr)) {
+          error.value = ParserError(
+            ErrorType.Cloudflare,
+            detailErr.toString(),
+            challengeUrl: CloudflareHelper.extractChallengeUrl(
+              detailErr,
+              fallbackUrl: media.url ?? source.baseUrl,
+            ),
+          );
+          chapterList.value = <DEpisode>[];
+          return;
+        }
         if (usedCachedShowResponse && currentMedia != null) {
           debugPrint(
             'getDetail failed for cached manga/novel match; clearing stale ShowResponse and re-searching',
@@ -123,13 +155,14 @@ class MangaParser extends BaseParser {
           clearResponseCache(source, currentMedia!);
           return;
         }
-        debugPrint("$e\n$c");
-        error.value = ParserError(ErrorType.NoResult, e.toString());
+        debugPrint("$detailErr\n$c");
+        error.value = ParserError(ErrorType.NoResult, detailErr.toString());
         chapterList.value = <DEpisode>[];
         return;
       }
     }
 
+    error.value = null;
     dataLoaded.value = true;
 
     if (m.episodes == null || m.episodes!.isEmpty) {

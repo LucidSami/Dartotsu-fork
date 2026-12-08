@@ -1,24 +1,43 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:rhttp/rhttp.dart';
 
 class DnsManager {
+  static final Map<String, (List<String> ips, DateTime expires)> _cache = {};
+
   static Future<List<String>> resolveWithDoh(
     String host,
     String dnsUrl,
   ) async {
+    if (InternetAddress.tryParse(host) != null) {
+      return [host];
+    }
+
+    final cacheKey = '$dnsUrl|$host';
+    final cached = _cache[cacheKey];
+    if (cached != null && cached.$2.isAfter(DateTime.now())) {
+      return cached.$1;
+    }
+
     final query = _buildDnsQuery(host);
 
     final res = await Rhttp.requestBytes(
       method: HttpMethod.post,
       url: dnsUrl,
+      settings: const ClientSettings(
+        timeoutSettings: TimeoutSettings(
+          connectTimeout: Duration(seconds: 3),
+          timeout: Duration(seconds: 3),
+        ),
+      ),
       headers: const HttpHeaders.map({
         HttpHeaderName.contentType: 'application/dns-message',
         HttpHeaderName.accept: 'application/dns-message',
       }),
       body: HttpBody.bytes(query),
-    );
+    ).timeout(const Duration(seconds: 3));
 
     final bytes = res.body;
     if (bytes.isEmpty) {
@@ -30,36 +49,59 @@ class DnsManager {
       throw Exception('No A records for $host');
     }
 
+    _cache[cacheKey] = (
+      answers,
+      DateTime.now().add(const Duration(seconds: 60)),
+    );
     return answers;
   }
 
   static List<String> _parseDnsResponse(Uint8List data) {
-    // something is  happening here idk myself
+    if (data.length < 12) return const [];
     int offset = 12; // skip header
 
     // Skip question
-    while (data[offset] != 0) {
-      offset += data[offset] + 1;
+    while (offset < data.length && data[offset] != 0) {
+      final len = data[offset];
+      if ((len & 0xC0) == 0xC0) {
+        offset += 2;
+        break;
+      }
+      offset += len + 1;
     }
-    offset += 5;
+    if (offset < data.length && data[offset] == 0) {
+      offset++;
+    }
+    offset += 4; // QTYPE + QCLASS
 
     final results = <String>[];
 
-    while (offset < data.length) {
+    while (offset + 10 <= data.length) {
       // name (pointer or inline)
       if ((data[offset] & 0xC0) == 0xC0) {
         offset += 2;
       } else {
-        while (data[offset] != 0) {
-          offset += data[offset] + 1;
+        while (offset < data.length && data[offset] != 0) {
+          final len = data[offset];
+          if ((len & 0xC0) == 0xC0) {
+            offset += 2;
+            break;
+          }
+          offset += len + 1;
         }
-        offset++;
+        if (offset < data.length && data[offset] == 0) {
+          offset++;
+        }
       }
+
+      if (offset + 10 > data.length) break;
 
       final type = (data[offset] << 8) | data[offset + 1];
       offset += 8; // TYPE + CLASS + TTL
       final rdLength = (data[offset] << 8) | data[offset + 1];
       offset += 2;
+
+      if (offset + rdLength > data.length) break;
 
       if (type == 1 && rdLength == 4) {
         results.add(
@@ -90,6 +132,7 @@ class DnsManager {
 
     // Question
     for (final label in host.split('.')) {
+      if (label.isEmpty) continue;
       bytes.add([label.length]);
       bytes.add(label.codeUnits);
     }

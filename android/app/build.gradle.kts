@@ -67,13 +67,8 @@ android {
         }
 
         getByName("debug") {
-            isMinifyEnabled = true
-            isShrinkResources = true
-
-            proguardFiles(
-                    getDefaultProguardFile("proguard-android-optimize.txt"),
-                    "proguard-rules.pro"
-            )
+            isMinifyEnabled = false
+            isShrinkResources = false
 
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -85,6 +80,7 @@ kotlin {
     }
 }
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
     val media3Version = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")

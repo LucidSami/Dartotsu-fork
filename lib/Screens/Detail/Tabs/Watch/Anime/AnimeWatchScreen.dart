@@ -56,6 +56,9 @@ class AnimeWatchScreenState extends BaseWatchScreen<AnimeWatchScreen> {
             }
 
             if (episodeList.isEmpty) {
+              if (_viewModel.error.value?.type == ErrorType.Cloudflare) {
+                return buildCloudflareErrorCard(context);
+              }
               return Center(
                 child: Text(
                   (_viewModel.error.value?.message ?? "No episodes found")

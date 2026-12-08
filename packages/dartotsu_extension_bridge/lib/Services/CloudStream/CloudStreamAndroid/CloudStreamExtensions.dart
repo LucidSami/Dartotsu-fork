@@ -15,7 +15,7 @@ import '../../../Settings/KvStore.dart';
 import '../../../dartotsu_extension_bridge.dart';
 import '../../Network.dart';
 import '../../Shared/TachiyomiRepo.dart';
-import '../CloudStreamSourceMethods.dart';
+import '../../Shared/ZipValidation.dart';
 import 'Models/CloudStreamSource.dart';
 
 class CloudStreamExtensions extends Extension {
@@ -127,6 +127,89 @@ class CloudStreamExtensions extends Extension {
   static String _normalizeMetaKey(String raw) =>
       raw.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
 
+  static String normalizeCloudStreamUrl(String raw) {
+    var url = raw.trim();
+    if (url.isEmpty) return url;
+    if (url.startsWith('cloudstreamrepo://')) {
+      url = url.substring('cloudstreamrepo://'.length).trim();
+    }
+    if (url.contains('github.com') && url.contains('/blob/')) {
+      url = url
+          .replaceFirst('github.com', 'raw.githubusercontent.com')
+          .replaceFirst('/blob/', '/');
+    } else if (url.contains('github.com') && url.contains('/tree/')) {
+      url = url
+          .replaceFirst('github.com', 'raw.githubusercontent.com')
+          .replaceFirst('/tree/', '/');
+    } else if (url.contains('github.com') && url.contains('/raw/')) {
+      url = url
+          .replaceFirst('github.com', 'raw.githubusercontent.com')
+          .replaceFirst('/raw/', '/');
+    }
+
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      if (!url.contains('.') && !url.contains('/') && !url.contains(':')) {
+        url = 'https://cutt.ly/$url';
+      } else {
+        url = 'https://$url';
+      }
+    }
+    return url.replaceAll(' ', '%20');
+  }
+
+  static String safeFileBaseName(String name) {
+    final sanitized = name.replaceAll(RegExp(r'[^a-zA-Z0-9.\-_]'), '_').trim();
+    if (sanitized.isEmpty || RegExp(r'^\.+$').hasMatch(sanitized)) {
+      return 'extension';
+    }
+    return sanitized;
+  }
+
+  static Set<String> _sourceMatchKeys(CSource s) {
+    final keys = <String>{};
+    void addKey(String? raw) {
+      if (raw == null || raw.trim().isEmpty) return;
+      final norm = _normalizeMetaKey(raw);
+      if (norm.isNotEmpty) keys.add(norm);
+    }
+
+    addKey(s.id);
+    addKey(s.name);
+    addKey(s.internalName);
+    if (s.internalName != null && s.internalName!.trim().isNotEmpty) {
+      addKey(safeFileBaseName(s.internalName!));
+    }
+    final pUrl = s.pluginUrl;
+    if (pUrl != null && pUrl.endsWith('.cs3')) {
+      addKey(path.basenameWithoutExtension(pUrl));
+    }
+    return keys;
+  }
+
+  static bool isSourceInstalled(CSource candidate, List<CSource> installed) {
+    final candKeys = _sourceMatchKeys(candidate);
+    if (candKeys.isEmpty) return false;
+    for (final inst in installed) {
+      final instKeys = _sourceMatchKeys(inst);
+      if (candKeys.any(instKeys.contains)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  List<Source> _filterAvailable(List<Source> raw, List<Source> installed) {
+    final installedCs = installed.whereType<CSource>().toList();
+    return List.unmodifiable(
+      raw.where((src) {
+        if (src is CSource) {
+          return !isSourceInstalled(src, installedCs);
+        }
+        return !installed.any((inst) => inst.id == src.id);
+      }),
+    );
+  }
+
   @override
   Future<void> fetchInstalledAnimeExtensions() async {
     await super.fetchInstalledAnimeExtensions();
@@ -148,12 +231,20 @@ class CloudStreamExtensions extends Extension {
       for (final e in rawList) {
         final map = Map<String, dynamic>.from(e as Map);
         final internalName = (map['internalName'] ?? map['name'] ?? '').toString();
-        final normAlphaNum = _normalizeMetaKey(internalName);
-        final norm = internalName.toLowerCase();
+        final pluginPath = (map['plugin'] ?? '').toString();
+        final fileBase = pluginPath.isNotEmpty
+            ? path.basenameWithoutExtension(pluginPath)
+            : '';
 
-        var metaStr = getVal<String>('cs_meta_$normAlphaNum');
+        String? metaStr;
+        if (fileBase.isNotEmpty) {
+          metaStr = getVal<String>('cs_meta_file_${_normalizeMetaKey(fileBase)}');
+        }
         if (metaStr == null || metaStr.isEmpty) {
-          metaStr = getVal<String>('cs_meta_$norm');
+          metaStr = getVal<String>('cs_meta_${_normalizeMetaKey(internalName)}');
+        }
+        if (metaStr == null || metaStr.isEmpty) {
+          metaStr = getVal<String>('cs_meta_${internalName.toLowerCase()}');
         }
         if (metaStr == null || metaStr.isEmpty) {
           metaStr = getVal<String>('cs_meta_$internalName');
@@ -166,16 +257,24 @@ class CloudStreamExtensions extends Extension {
           } catch (_) {}
         }
 
+        final resolvedInternal =
+            (meta?['repoInternalName']?.toString().isNotEmpty == true)
+                ? meta!['repoInternalName'].toString()
+                : internalName;
+        final rawLang = meta?['language']?.toString() ??
+            map['language']?.toString() ??
+            map['lang']?.toString();
+
         sources.add(CSource(
-          id: (map['name'] ?? map['id'] ?? internalName).toString().toLowerCase(),
-          name: map['name'] ?? internalName,
+          id: (map['name'] ?? map['id'] ?? resolvedInternal).toString().toLowerCase(),
+          name: map['name'] ?? resolvedInternal,
           baseUrl: map['url'] ?? map['baseUrl'] ?? '',
-          lang: meta?['language'] ?? map['language'] ?? map['lang'] ?? 'all',
+          lang: (rawLang == null || rawLang.trim().isEmpty) ? 'all' : rawLang,
           iconUrl: meta?['iconUrl'] ?? map['iconUrl'] ?? '',
           version: meta?['version'] ?? map['version']?.toString() ?? '1.0.0',
           versionLast: meta?['versionLast'] ?? map['versionLast']?.toString() ?? '1.0.0',
           itemType: ItemType.anime,
-          internalName: internalName,
+          internalName: resolvedInternal,
           pluginUrl: meta?['pluginUrl'] ?? map['plugin'] ?? '',
           repo: meta?['repo'] ?? map['repo'] ?? '',
           hasUpdate: false,
@@ -185,6 +284,10 @@ class CloudStreamExtensions extends Extension {
       }
 
       anime.installed.value = sources;
+      if (anime.rawAvailable.value.isNotEmpty) {
+        anime.available.value = _filterAvailable(anime.rawAvailable.value, sources);
+        detectUpdates(anime.rawAvailable.value, ItemType.anime);
+      }
     } catch (e) {
       Logger.log("Error fetching installed CloudStream extensions: $e");
     }
@@ -193,7 +296,11 @@ class CloudStreamExtensions extends Extension {
   @override
   Future<void> fetchAnimeExtensions() async {
     await super.fetchAnimeExtensions();
-    anime.available.value = await fetchExtensions(ItemType.anime);
+    final allAvailable = await fetchExtensions(ItemType.anime);
+    anime.available.value = _filterAvailable(
+      anime.rawAvailable.value.isNotEmpty ? anime.rawAvailable.value : allAvailable,
+      anime.installed.value,
+    );
   }
 
   @override
@@ -202,20 +309,7 @@ class CloudStreamExtensions extends Extension {
   }
 
   Future<void> _addRepoImpl(String repoUrl, ItemType type) async {
-    var inputUrl = repoUrl.trim();
-    if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
-      inputUrl = inputUrl
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/blob/', '/');
-    } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
-      inputUrl = inputUrl
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/tree/', '/');
-    }
-
-    if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
-      inputUrl = 'https://$inputUrl';
-    }
+    var inputUrl = normalizeCloudStreamUrl(repoUrl);
 
     final uri = Uri.tryParse(inputUrl);
     if (uri == null || !uri.hasScheme) {
@@ -230,7 +324,7 @@ class CloudStreamExtensions extends Extension {
 
     final res = await _client
         .get(Uri.parse(inputUrl))
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 15));
 
     if (res.statusCode != 200) {
       throw Exception("Repo returned ${res.statusCode}");
@@ -242,12 +336,26 @@ class CloudStreamExtensions extends Extension {
       final pluginLists = decoded["pluginLists"];
 
       if (pluginLists is List) {
-        for (final subRepo in pluginLists.cast<String>()) {
+        var addedCount = 0;
+        Object? lastErr;
+        for (final rawSub in pluginLists) {
+          final subRepo = rawSub?.toString().trim() ?? '';
+          if (subRepo.isEmpty) continue;
+          final resolvedSub = subRepo.startsWith('http://') ||
+                  subRepo.startsWith('https://') ||
+                  subRepo.startsWith('cloudstreamrepo://')
+              ? normalizeCloudStreamUrl(subRepo)
+              : Uri.parse(inputUrl).resolve(subRepo).toString();
           try {
-            await _addRepoImpl(subRepo, type);
+            await _addRepoImpl(resolvedSub, type);
+            addedCount++;
           } catch (e) {
-            Logger.log("Failed to add $subRepo: $e");
+            lastErr = e;
+            Logger.log("Failed to add $resolvedSub: $e");
           }
+        }
+        if (pluginLists.isNotEmpty && addedCount == 0 && lastErr != null) {
+          throw lastErr;
         }
         return;
       }
@@ -259,7 +367,7 @@ class CloudStreamExtensions extends Extension {
       throw Exception("Invalid CloudStream repository");
     }
 
-    final parsed = await compute(_parseExtensions, (res.body, inputUrl, type));
+    final parsed = await compute(parseExtensions, (res.body, inputUrl, type));
     final repo = Repo(
       name: repoNameFromUrl(inputUrl),
       url: inputUrl,
@@ -272,19 +380,7 @@ class CloudStreamExtensions extends Extension {
     await selectRepo(repo, type);
   }
 
-  // Repo JSON `name` fields are publisher-controlled and used directly as a
-  // filesystem path component below - path.join() does not collapse ".."
-  // segments (the OS resolves them at open time), so an unsanitized name
-  // containing "/" or "\" could write/delete outside the extensions
-  // directory. Applied identically at install (write) and uninstall
-  // (match) so both agree on the resulting on-disk basename.
-  String _safeFileBaseName(String name) {
-    final sanitized = name.replaceAll(RegExp(r'[\\/]'), '_').trim();
-    if (sanitized.isEmpty || RegExp(r'^\.+$').hasMatch(sanitized)) {
-      return 'extension';
-    }
-    return sanitized;
-  }
+  String _safeFileBaseName(String name) => safeFileBaseName(name);
 
   final Map<String, Stream<double>> _installsInFlight = {};
 
@@ -328,10 +424,12 @@ class CloudStreamExtensions extends Extension {
       throw Exception("Plugin URL is required for installation.");
     }
 
+    final normalizedUrl = normalizeCloudStreamUrl(s.pluginUrl!);
     final dir = await _getPluginDirectory();
     final filename = "${_safeFileBaseName(s.internalName ?? s.name ?? s.id ?? 'extension')}.cs3";
     final file = File(path.join(dir.path, filename));
     final tempFile = File(path.join(dir.path, "$filename.tmp"));
+    final bool isFreshInstall = !await file.exists();
 
     final progressId = s.id;
     if (progressId != null) {
@@ -345,9 +443,27 @@ class CloudStreamExtensions extends Extension {
         } catch (_) {}
       }
 
+      if (await file.exists()) {
+        try {
+          await platform.invokeMethod('deletePlugin', {
+            'internalName': s.internalName ?? s.name ?? '',
+            'path': file.path,
+          });
+        } catch (_) {}
+        try {
+          await file.delete();
+        } catch (_) {
+          try {
+            await file.rename(
+              '${file.path}.old_${DateTime.now().millisecondsSinceEpoch}',
+            );
+          } catch (_) {}
+        }
+      }
+
       await downloadPackageFile(
         _client,
-        s.pluginUrl!,
+        normalizedUrl,
         file.path,
         onProgress: (received, total) {
           if (total != null && total > 0) {
@@ -359,6 +475,13 @@ class CloudStreamExtensions extends Extension {
           }
         },
       );
+
+      if (!await hasZipSignature(file)) {
+        try {
+          await file.delete();
+        } catch (_) {}
+        throw Exception("Downloaded plugin is not a valid .cs3 archive");
+      }
 
       final dynamic res = await platform.invokeMethod(
         'loadPlugin',
@@ -375,26 +498,43 @@ class CloudStreamExtensions extends Extension {
           'language': s.lang,
           'version': persistedVersion,
           'versionLast': s.versionLast ?? persistedVersion,
-          'pluginUrl': s.pluginUrl,
+          'pluginUrl': normalizedUrl,
           'repo': s.repo,
+          'repoId': s.id,
+          'repoInternalName': s.internalName ?? s.name,
+          'repoName': s.name,
         };
         final encodedMeta = jsonEncode(metaToSave);
         final rawKeyName = s.internalName ?? s.name ?? '';
+        final fileBaseKey =
+            _normalizeMetaKey(path.basenameWithoutExtension(file.path));
+        setVal('cs_meta_file_$fileBaseKey', encodedMeta);
         setVal('cs_meta_${_normalizeMetaKey(rawKeyName)}', encodedMeta);
         setVal('cs_meta_${rawKeyName.toLowerCase()}', encodedMeta);
         setVal('cs_meta_$rawKeyName', encodedMeta);
 
         await fetchInstalledAnimeExtensions();
 
-        final avail = state(type).available;
-        avail.value = avail.value.where((e) => e.id != s.id).toList();
-
         final raw = state(type).rawAvailable.value;
-        detectUpdates(raw, type);
+        if (raw.isNotEmpty) {
+          state(type).available.value = _filterAvailable(
+            raw,
+            state(type).installed.value,
+          );
+          detectUpdates(raw, type);
+        } else {
+          final avail = state(type).available;
+          avail.value = avail.value.where((e) => e.id != s.id).toList();
+        }
       } else {
         throw Exception("Bridge failed to load plugin");
       }
     } catch (e) {
+      if (isFreshInstall && await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
       Logger.log("Error installing CloudStream source ${s.name}: $e");
       rethrow;
     } finally {
@@ -411,14 +551,23 @@ class CloudStreamExtensions extends Extension {
 
     try {
       final dir = await _getPluginDirectory();
-      final expectedBaseName = _safeFileBaseName(
-        s.internalName ?? s.name ?? s.id ?? '',
-      ).toLowerCase();
+      final rawName = s.internalName ?? s.name ?? s.id ?? '';
+      final expectedNames = <String>{
+        _safeFileBaseName(rawName).toLowerCase(),
+        rawName.replaceAll(RegExp(r'[\\/]'), '_').trim().toLowerCase(),
+        if (s.name != null && s.name!.isNotEmpty)
+          _safeFileBaseName(s.name!).toLowerCase(),
+        if (s.pluginUrl != null && s.pluginUrl!.endsWith('.cs3'))
+          path.basenameWithoutExtension(s.pluginUrl!).toLowerCase(),
+      }..removeWhere((n) => n.isEmpty);
+
+      String? matchedFilePath;
       if (await dir.exists()) {
         await for (final entity in dir.list()) {
           if (entity is! File) continue;
           final baseName = path.basenameWithoutExtension(entity.path).toLowerCase();
-          if (baseName == expectedBaseName) {
+          if (expectedNames.contains(baseName)) {
+            matchedFilePath = entity.path;
             try {
               await entity.delete();
             } catch (_) {}
@@ -429,11 +578,13 @@ class CloudStreamExtensions extends Extension {
       try {
         await platform.invokeMethod('deletePlugin', {
           'internalName': s.internalName ?? s.name ?? '',
+          if (matchedFilePath != null) 'path': matchedFilePath,
         });
       } catch (_) {}
 
       final rawKeyName = s.internalName ?? s.name ?? '';
       try {
+        setVal('cs_meta_file_${_normalizeMetaKey(_safeFileBaseName(rawKeyName))}', '');
         setVal('cs_meta_${_normalizeMetaKey(rawKeyName)}', '');
         setVal('cs_meta_${rawKeyName.toLowerCase()}', '');
         setVal('cs_meta_$rawKeyName', '');
@@ -442,10 +593,9 @@ class CloudStreamExtensions extends Extension {
       await fetchInstalledAnimeExtensions();
 
       final raw = state(type).rawAvailable.value;
-      final installedIds = state(type).installed.value.map((e) => e.id).toSet();
-
-      state(type).available.value = List.unmodifiable(
-        raw.where((e) => !installedIds.contains(e.id)),
+      state(type).available.value = _filterAvailable(
+        raw,
+        state(type).installed.value,
       );
 
       detectUpdates(raw, type);
@@ -468,50 +618,86 @@ class CloudStreamExtensions extends Extension {
     );
 
     await addRepo(
-      urlWithoutScheme.startsWith('http')
-          ? urlWithoutScheme
-          : 'https://$urlWithoutScheme',
+      normalizeCloudStreamUrl(urlWithoutScheme),
       ItemType.anime,
     ).drain<void>();
   }
 
   @override
   Future<List<Source>> fetchRepo(Repo repo, ItemType type) async {
-    final indexUrl = repo.url;
+    return _fetchRepoUrl(repo.url, repo, type);
+  }
+
+  Future<List<Source>> _fetchRepoUrl(
+    String indexUrl,
+    Repo repo,
+    ItemType type, {
+    Set<String>? visited,
+  }) async {
+    final seen = visited ?? <String>{};
+    if (!seen.add(indexUrl)) return const [];
+
     final res = await _client
         .get(Uri.parse(indexUrl))
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 15));
 
-    if (res.statusCode == 200) {
-      var extensions = await compute(_parseExtensions, (
-        res.body,
-        indexUrl,
-        type,
-      ));
-      await updateRepoExtensionCount(repo, type, extensions.length);
+    if (res.statusCode != 200) return const [];
 
-      return extensions;
+    final trimmed = res.body.trimLeft();
+    if (trimmed.startsWith('{')) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map<String, dynamic> && decoded['pluginLists'] is List) {
+        final collected = <Source>[];
+        for (final rawSub in decoded['pluginLists'] as List) {
+          final subStr = rawSub?.toString().trim() ?? '';
+          if (subStr.isEmpty) continue;
+          final resolved = subStr.startsWith('http://') ||
+                  subStr.startsWith('https://') ||
+                  subStr.startsWith('cloudstreamrepo://')
+              ? normalizeCloudStreamUrl(subStr)
+              : Uri.parse(indexUrl).resolve(subStr).toString();
+          try {
+            collected.addAll(
+              await _fetchRepoUrl(resolved, repo, type, visited: seen),
+            );
+          } catch (_) {}
+        }
+        await updateRepoExtensionCount(repo, type, collected.length);
+        return collected;
+      }
+      return const [];
     }
-    return [];
+
+    final extensions = await compute(parseExtensions, (
+      res.body,
+      indexUrl,
+      type,
+    ));
+    await updateRepoExtensionCount(repo, type, extensions.length);
+    return extensions;
   }
 
   @override
   void detectUpdates(List<Source> available, ItemType type) {
     final installed = state(type).installed.value.cast<CSource>();
+    final availableList = available.cast<CSource>().toList();
 
-    final repoMap = {
-      for (var s in available.cast<CSource>()) s.id?.toLowerCase(): s,
-    };
-    final repoByName = {
-      for (var s in available.cast<CSource>()) if (s.name != null && s.name!.isNotEmpty) s.name!.toLowerCase(): s,
-    };
+    final repoMap = <String, CSource>{};
+    for (final s in availableList) {
+      for (final k in _sourceMatchKeys(s)) {
+        repoMap.putIfAbsent(k, () => s);
+      }
+    }
 
     var changed = false;
 
     for (var i = 0; i < installed.length; i++) {
       final inst = installed[i];
-      final repo = repoMap[inst.id?.toLowerCase()] ??
-          (inst.name != null ? repoByName[inst.name!.toLowerCase()] : null);
+      CSource? repo;
+      for (final k in _sourceMatchKeys(inst)) {
+        repo = repoMap[k];
+        if (repo != null) break;
+      }
 
       if (repo == null) continue;
 
@@ -525,7 +711,7 @@ class CloudStreamExtensions extends Extension {
         installed[i] = inst..hasUpdate = false;
         changed = true;
       }
-      if (repo.iconUrl != inst.iconUrl) {
+      if (repo.iconUrl != null && repo.iconUrl!.isNotEmpty && repo.iconUrl != inst.iconUrl) {
         installed[i] = inst..iconUrl = repo.iconUrl;
         changed = true;
       }
@@ -536,34 +722,56 @@ class CloudStreamExtensions extends Extension {
     }
   }
 
-  static List<Source> _parseExtensions(
+  static List<Source> parseExtensions(
     (String body, String repoUrl, ItemType itemType) args,
   ) {
     final (body, repoUrl, _) = args;
 
-    final decoded = jsonDecode(body) as List;
+    final decoded = jsonDecode(body);
+    if (decoded is! List) return const [];
 
-    return decoded
-        .map<Source>((e) {
-          final json = e as Map<String, dynamic>;
+    final results = <Source>[];
+    for (final e in decoded) {
+      if (e is! Map) continue;
+      final json = Map<String, dynamic>.from(e);
 
-          return CSource(
-            id: (json["name"] ?? json["internalName"]).toString().toLowerCase(),
-            name: json["name"],
-            baseUrl: json["url"],
-            lang: json["language"],
-            iconUrl: json["iconUrl"],
-            isNsfw: json["isNsfw"] ?? false,
-            version: json["version"]?.toString(),
-            versionLast: json["version"]?.toString(),
-            itemType: ItemType.anime,
-            repo: repoUrl,
-            internalName: json["internalName"] ?? json["name"],
-            pluginUrl: json["url"],
-            managerId: 'cloudstream',
-          );
-        })
-        .toList(growable: false);
+      // status == 0 means PROVIDER_STATUS_DOWN / disabled in CloudStream repos
+      final rawStatus = json['status'];
+      final statusInt = rawStatus is int
+          ? rawStatus
+          : int.tryParse(rawStatus?.toString() ?? '');
+      if (statusInt == 0) continue;
+
+      final rawPluginUrl =
+          (json['url'] ?? json['downloadUrl'] ?? json['pluginUrl'])?.toString().trim();
+      if (rawPluginUrl == null || rawPluginUrl.isEmpty) continue;
+
+      final rawLang = json['language']?.toString().trim();
+      final tvTypes = (json['tvTypes'] as List?)
+          ?.map((t) => t.toString().toUpperCase())
+          .toList();
+      final isNsfw = json['isNsfw'] == true ||
+          (tvTypes?.contains('NSFW') ?? false);
+      final internal = (json['internalName'] ?? json['name'] ?? '').toString();
+      final displayName = (json['name'] ?? json['internalName'] ?? '').toString();
+
+      results.add(CSource(
+        id: (internal.isNotEmpty ? internal : displayName).toLowerCase(),
+        name: displayName,
+        baseUrl: rawPluginUrl,
+        lang: (rawLang == null || rawLang.isEmpty) ? 'all' : rawLang,
+        iconUrl: json['iconUrl']?.toString(),
+        isNsfw: isNsfw,
+        version: json['version']?.toString(),
+        versionLast: json['version']?.toString(),
+        itemType: ItemType.anime,
+        repo: repoUrl,
+        internalName: internal,
+        pluginUrl: rawPluginUrl,
+        managerId: 'cloudstream',
+      ));
+    }
+    return List<Source>.unmodifiable(results);
   }
 }
 

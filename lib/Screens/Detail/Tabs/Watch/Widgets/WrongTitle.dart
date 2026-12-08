@@ -7,6 +7,7 @@ import 'package:get/get_rx/src/rx_types/rx_types.dart';
 
 import '../../../../../DataClass/Media.dart';
 import '../../../../../Widgets/CustomBottomDialog.dart';
+import '../Functions/CloudflareHelper.dart';
 
 class WrongTitleDialog extends StatefulWidget {
   final Source source;
@@ -62,10 +63,10 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
         [],
       );
 
-  void _search(String query) {
+  void _search(String query, {bool force = false}) {
     query = query.trim();
 
-    if (query == _lastQuery) {
+    if (!force && query == _lastQuery) {
       return;
     }
 
@@ -123,6 +124,54 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
   }
 
   Widget _buildError(Object error, ColorScheme theme) {
+    final isCloudflare = CloudflareHelper.isCloudflareError(error);
+    if (isCloudflare) {
+      final challengeUrl = CloudflareHelper.extractChallengeUrl(
+        error,
+        fallbackUrl: widget.source.baseUrl,
+      );
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shield_outlined, size: 48, color: theme.primary),
+              const SizedBox(height: 12),
+              const Text(
+                'Cloudflare Verification Required',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Verify ${widget.source.name} in WebView and retry your search.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.onSurfaceVariant),
+              ),
+              if (challengeUrl != null) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final solved = await CloudflareHelper.openBypass(
+                      context,
+                      url: challengeUrl,
+                      title: widget.source.name,
+                    );
+                    if (solved && mounted) {
+                      _search(textEditingController.text, force: true);
+                    }
+                  },
+                  icon: const Icon(Icons.verified_user_rounded),
+                  label: const Text('Verify Cloudflare & Retry'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(

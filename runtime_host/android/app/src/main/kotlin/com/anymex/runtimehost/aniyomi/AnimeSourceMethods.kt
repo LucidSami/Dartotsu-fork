@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.NO_HOSTER_LIST
 import eu.kanade.tachiyomi.animesource.model.HttpServer
@@ -63,7 +64,8 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     override suspend fun getPopular(page: Int): AnimesPage {
         val result = try {
             source.getPopularAnime(page)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchPopularAnime(page).awaitSingle()
         }
         result.animes.forEach { it.url = normalizeMediaUrl(it.url, baseUrl) }
@@ -74,7 +76,8 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     override suspend fun getLatestUpdates(page: Int): AnimesPage {
         val result = try {
             source.getLatestUpdates(page)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchLatestUpdates(page).awaitSingle()
         }
         result.animes.forEach { it.url = normalizeMediaUrl(it.url, baseUrl) }
@@ -91,7 +94,8 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
         }
         val result = try {
             source.getSearchAnime(page = page, query = query, filters = filterList)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchSearchAnime(page = page, query = query, filters = filterList).awaitSingle()
         }
         result.animes.forEach { it.url = normalizeMediaUrl(it.url, baseUrl) }
@@ -143,11 +147,13 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
         media.url = normalizeMediaUrl(media.url, baseUrl)
         val details = try {
             source.getAnimeDetails(media)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             try {
                 val update = source.getAnimeEpisodeUpdate(media, emptyList(), fetchDetails = true, fetchEpisodes = false)
                 update.anime
-            } catch (_: Throwable) {
+            } catch (e2: Throwable) {
+                if (!isUnimplementedError(e2)) throw e2
                 source.fetchAnimeDetails(media).awaitSingle()
             }
         }
@@ -162,16 +168,63 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
             if (update.episodes.isNotEmpty()) {
                 update.episodes
             } else {
-                runCatching { getEpisodeList(anime) }
-                    .getOrElse { fetchEpisodeList(anime).awaitSingle() }
+                try {
+                    getEpisodeList(anime)
+                } catch (e: Throwable) {
+                    if (!isUnimplementedError(e)) throw e
+                    fetchEpisodeList(anime).awaitSingle()
+                }
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             try {
                 getEpisodeList(anime)
-            } catch (_: Throwable) {
-                runCatching { fetchEpisodeList(anime).awaitSingle() }.getOrDefault(emptyList())
+            } catch (e2: Throwable) {
+                if (!isUnimplementedError(e2)) throw e2
+                fetchEpisodeList(anime).awaitSingle()
             }
         }
+    }
+
+    private fun hasCustomSeasonSupport(src: AnimeSource): Boolean {
+        if (src !is AnimeHttpSource) return true
+        return hasCustomMethod(
+            src,
+            AnimeHttpSource::class.java,
+            "seasonListParse",
+            okhttp3.Response::class.java,
+        ) || hasCustomMethod(
+            src,
+            AnimeHttpSource::class.java,
+            "getSeasonList",
+            SAnime::class.java,
+            kotlin.coroutines.Continuation::class.java,
+        ) || hasCustomMethod(
+            src,
+            AnimeHttpSource::class.java,
+            "getAnimeSeasonUpdate",
+            SAnime::class.java,
+            List::class.java,
+            Boolean::class.javaPrimitiveType!!,
+            Boolean::class.javaPrimitiveType!!,
+            kotlin.coroutines.Continuation::class.java,
+        )
+    }
+
+    private fun hasCustomHosterSupport(src: AnimeSource): Boolean {
+        if (src !is AnimeHttpSource) return true
+        return hasCustomMethod(
+            src,
+            AnimeHttpSource::class.java,
+            "hosterListParse",
+            okhttp3.Response::class.java,
+        ) || hasCustomMethod(
+            src,
+            AnimeHttpSource::class.java,
+            "getHosterList",
+            SEpisode::class.java,
+            kotlin.coroutines.Continuation::class.java,
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -181,10 +234,21 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
             if (update.seasons.isNotEmpty()) {
                 update.seasons
             } else {
-                runCatching { getSeasonList(anime) }.getOrDefault(emptyList())
+                try {
+                    getSeasonList(anime)
+                } catch (e: Throwable) {
+                    if (!isUnimplementedError(e)) throw e
+                    emptyList()
+                }
             }
-        } catch (_: Throwable) {
-            runCatching { getSeasonList(anime) }.getOrDefault(emptyList())
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
+            try {
+                getSeasonList(anime)
+            } catch (e2: Throwable) {
+                if (!isUnimplementedError(e2)) throw e2
+                emptyList()
+            }
         }
     }
 
@@ -251,9 +315,19 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
 
     override suspend fun getEpisodeList(media: SAnime): List<SEpisode> {
         media.url = normalizeMediaUrl(media.url, baseUrl)
-        val seasons = runCatching {
-            source.getSeasonListCompat(media)
-        }.getOrNull()
+        val shouldCheckSeasons = media.fetch_type == FetchType.Seasons || hasCustomSeasonSupport(source)
+        val seasons = if (shouldCheckSeasons) {
+            try {
+                source.getSeasonListCompat(media)
+            } catch (e: Throwable) {
+                if (!isUnimplementedError(e)) {
+                    Log.w("AniyomiRuntime", "getSeasonList failed for ${source.name}: ${e.message}")
+                }
+                null
+            }
+        } else {
+            null
+        }
         val episodes = fetchSeasonEpisodes(media, seasons)
         episodes.forEach { it.url = normalizeMediaUrl(it.url, baseUrl) }
         return episodes
@@ -477,16 +551,36 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     ): List<Video> = withContext(Dispatchers.IO) {
         episode.url = normalizeMediaUrl(episode.url, baseUrl)
 
-        val hosters = runCatching {
-            source.getHosterList(episode)
-        }.getOrElse { emptyList() }
+        var hosterError: Throwable? = null
+        val hosters = if (hasCustomHosterSupport(source)) {
+            try {
+                source.getHosterList(episode)
+            } catch (e: Throwable) {
+                if (!isUnimplementedError(e)) {
+                    hosterError = e
+                }
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
 
         // If hosters exist (ext lib 16), don't call deprecated getVideoList(episode) which throws.
         val directVideos = if (hosters.isEmpty()) {
             try {
                 source.getVideoList(episode)
-            } catch (_: Throwable) {
-                runCatching { source.fetchVideoList(episode).awaitSingle() }.getOrElse { emptyList() }
+            } catch (e: Throwable) {
+                if (!isUnimplementedError(e)) throw e
+                try {
+                    source.fetchVideoList(episode).awaitSingle()
+                } catch (e2: Throwable) {
+                    if (isUnimplementedError(e2)) {
+                        if (hosterError != null) throw hosterError
+                        emptyList()
+                    } else {
+                        throw e2
+                    }
+                }
             }
         } else {
             emptyList()

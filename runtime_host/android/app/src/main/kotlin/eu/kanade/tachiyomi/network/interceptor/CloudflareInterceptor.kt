@@ -59,7 +59,8 @@ class CloudflareInterceptor(
                 (requestCookie?.contains("cf_clearance=") == true)
 
             if (hasClearance) {
-                throw IOException("Cloudflare challenge required. Please solve Cloudflare in WebView")
+                cookieManager.remove(request.url, COOKIE_NAMES, 0)
+                throw IOException("CLOUDFLARE_CHALLENGE:${request.url}")
             }
 
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
@@ -68,7 +69,7 @@ class CloudflareInterceptor(
             resolveWithWebView(request, oldCookie)
             return chain.proceed(request)
         } catch (e: CloudflareBypassException) {
-            throw IOException("Cloudflare bypass failed", e)
+            throw IOException("CLOUDFLARE_CHALLENGE:${request.url}", e)
         } catch (e: Exception) {
             throw IOException(e)
         }
@@ -82,7 +83,7 @@ class CloudflareInterceptor(
         var cloudflareBypassed = false
         val origRequestUrl = originalRequest.url.toString()
         val headers = parseHeaders(originalRequest.headers)
-        val activity = com.anymex.runtimehost.RuntimeBridge.resolveAppCompatActivity(context)
+        val activity = com.anymex.runtimehost.RuntimeBridge.resolveActivity(context)
 
         executor.execute {
             val webViewContext = activity ?: context
@@ -174,7 +175,7 @@ class CloudflareInterceptor(
             wv.loadUrl(origRequestUrl, headers)
         }
 
-        latch.await(30, TimeUnit.SECONDS)
+        latch.await(10, TimeUnit.SECONDS)
 
         executor.execute {
             webview?.let { wv ->

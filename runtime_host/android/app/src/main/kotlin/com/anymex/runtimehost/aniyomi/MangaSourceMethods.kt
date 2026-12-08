@@ -61,7 +61,8 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     override suspend fun getPopular(page: Int): AnimesPage {
         val res = try {
             source.getPopularManga(page)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchPopularManga(page).awaitSingle()
         }
         return mangaPageToAnimePage(res)
@@ -71,7 +72,8 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     override suspend fun getLatestUpdates(page: Int): AnimesPage {
         val res = try {
             source.getLatestUpdates(page)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchLatestUpdates(page).awaitSingle()
         }
         return mangaPageToAnimePage(res)
@@ -91,7 +93,8 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
                 query = query,
                 filters = filterList
             )
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!isUnimplementedError(e)) throw e
             source.fetchSearchManga(page = page, query = query, filters = filterList).awaitSingle()
         }
         return mangaPageToAnimePage(res)
@@ -149,9 +152,12 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
     override suspend fun getDetails(media: SAnime): SAnime {
         val smanga = media.toSManga()
         try {
-            val update = runCatching {
+            val update = try {
                 source.getMangaUpdate(smanga, emptyList(), fetchDetails = true, fetchChapters = true)
-            }.getOrNull()
+            } catch (e: Throwable) {
+                if (!isUnimplementedError(e)) throw e
+                null
+            }
 
             val (resolvedManga, chapters) = if (
                 update != null &&
@@ -159,23 +165,31 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
             ) {
                 Pair(update.manga, update.chapters)
             } else {
-                val d = runCatching {
+                val d = try {
                     try {
                         source.getMangaDetails(smanga)
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
+                        if (!isUnimplementedError(e)) throw e
                         source.fetchMangaDetails(smanga).awaitSingle()
                     }
-                }.getOrNull()
+                } catch (e: Throwable) {
+                    if (!isUnimplementedError(e)) throw e
+                    null
+                }
                 if (d != null) {
                     runCatching { smanga.copyFrom(d) }
                 }
-                val c = runCatching {
+                val c = try {
                     try {
                         source.getChapterList(smanga)
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
+                        if (!isUnimplementedError(e)) throw e
                         source.fetchChapterList(smanga).awaitSingle()
                     }
-                }.getOrDefault(emptyList())
+                } catch (e: Throwable) {
+                    if (!isUnimplementedError(e)) throw e
+                    emptyList()
+                }
                 Pair(d ?: smanga, c)
             }
 
@@ -203,15 +217,19 @@ class MangaSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
         val chapters = if (!cached.isNullOrEmpty()) {
             cached
         } else {
-            val update = runCatching {
+            val update = try {
                 source.getMangaUpdate(smanga, emptyList(), fetchDetails = false, fetchChapters = true)
-            }.getOrNull()
+            } catch (e: Throwable) {
+                if (!isUnimplementedError(e)) throw e
+                null
+            }
             if (update != null && update.chapters.isNotEmpty()) {
                 update.chapters
             } else {
                 try {
                     source.getChapterList(smanga)
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
+                    if (!isUnimplementedError(e)) throw e
                     source.fetchChapterList(smanga).awaitSingle()
                 }
             }

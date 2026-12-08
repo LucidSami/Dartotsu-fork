@@ -38,7 +38,7 @@ private fun isInvalidData(data: String): Boolean {
 
 class CloudStreamSourceMethods(val provider: MainAPI) {
 
-    suspend fun search(query: String, page: Int): Map<String, Any?> {
+    suspend fun search(query: String, page: Int, throwOnError: Boolean = true): Map<String, Any?> {
         Log.i(TAG, "Searching on '${provider.name}' for '$query' (page $page)...")
         return try {
             val res = provider.search(query, page)
@@ -53,10 +53,11 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
             }
             mapOf(
                 "list" to res.items.map { it.toMap() },
-                "hasNextPage" to res.hasNext  
+                "hasNextPage" to res.hasNext
             )
         } catch (e: Exception) {
             Log.e(TAG, "ERROR: '${provider.name}' search failed for query '$query'", e)
+            if (throwOnError) throw e
             mapOf("list" to emptyList<Any>(), "hasNextPage" to false)
         }
     }
@@ -70,13 +71,16 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
         val episodes: List<Map<String, Any?>> = when (res) {
             is TvSeriesLoadResponse -> res.episodes.mapIndexed { i, ep -> episodeToMap(ep, i + 1) }
             is AnimeLoadResponse -> {
-                res.episodes.flatMap { (key, epList) ->
-                    epList.map { it to key }
-                }
-                    .distinctBy { it.first.data }
-                    .mapIndexed { i, (ep, key) -> 
-                        episodeToMap(ep, i + 1, mapOf("episodeGroup" to key)) 
+                res.episodes.flatMap { (dubStatus, epList) ->
+                    val label = dubStatus.name
+                    epList.mapIndexed { i, ep ->
+                        episodeToMap(
+                            ep,
+                            i + 1,
+                            mapOf("episodeGroup" to label, "scanlator" to label)
+                        )
                     }
+                }.distinctBy { "${it["url"]}|${it["scanlator"]}" }
             }
             is MovieLoadResponse -> listOf(
                 mapOf(
@@ -447,7 +451,7 @@ fun episodeToMap(
         "thumbnail" to ep.posterUrl,
         "description" to ep.description,
         "dateUpload" to ep.date?.toString(),
-        "scanlator" to null,
+        "scanlator" to (additionalExtra["scanlator"] as? String),
         "filler" to false,
     )
     val usedKeys = setOf("name", "data", "episode", "posterUrl", "description", "date")

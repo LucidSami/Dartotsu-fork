@@ -55,6 +55,9 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (chapterList.isEmpty) {
+            if (_viewModel.error.value?.type == ErrorType.Cloudflare) {
+              return buildCloudflareErrorCard(context);
+            }
             return Center(
               child: Text(
                 _viewModel.error.value?.message ?? "No chapters found",

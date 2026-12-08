@@ -305,6 +305,10 @@ class ExtensionScreenState extends State<ExtensionScreen>
         var url = controller.text.trim();
         if (url.isEmpty) return;
 
+        if (url.startsWith("cloudstreamrepo://")) {
+          url = url.substring("cloudstreamrepo://".length).trim();
+        }
+
         if (url.contains("github.com") && url.contains("/blob/")) {
           url = url
               .replaceFirst("github.com", "raw.githubusercontent.com")
@@ -316,7 +320,11 @@ class ExtensionScreenState extends State<ExtensionScreen>
         }
 
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-          url = "https://$url";
+          if (!url.contains(".") && !url.contains("/") && !url.contains(":")) {
+            url = "https://cutt.ly/$url";
+          } else {
+            url = "https://$url";
+          }
         }
 
         snackString("Adding repository...");

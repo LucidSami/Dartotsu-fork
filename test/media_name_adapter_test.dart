@@ -67,5 +67,44 @@ void main() {
       expect(MediaNameAdapter.setSubDub('Sub', SubDubType.dub), equals('Dub'));
       expect(MediaNameAdapter.setSubDub('soft-sub', SubDubType.dub), equals('dub'));
     });
+
+    test('findPartNumber parses Part and Cour formats', () {
+      expect(MediaNameAdapter.findPartNumber('Attack on Titan Part 2'), equals(2));
+      expect(MediaNameAdapter.findPartNumber('86 Eighty Six 2nd Cour'), equals(2));
+      expect(MediaNameAdapter.findPartNumber('Mushoku Tensei Cour 1'), equals(1));
+      expect(MediaNameAdapter.findPartNumber('Bleach'), isNull);
+    });
+
+    test('scoreAgainstTitles scores across multiple titles and penalizes season/part mismatches', () {
+      final targetTitles = ['Re:Zero -Starting Life in Another World- Season 2', 'ReZero S2'];
+
+      final exactScore = MediaNameAdapter.scoreAgainstTitles(
+        'ReZero Season 2',
+        targetTitles,
+      );
+      final wrongSeasonScore = MediaNameAdapter.scoreAgainstTitles(
+        'ReZero Season 1',
+        targetTitles,
+      );
+      final missingSeasonScore = MediaNameAdapter.scoreAgainstTitles(
+        'ReZero',
+        targetTitles,
+      );
+
+      expect(exactScore, inInclusiveRange(0.0, 1.0));
+      expect(exactScore, greaterThan(wrongSeasonScore));
+      expect(exactScore, greaterThan(missingSeasonScore));
+
+      final partTargets = ['Bleach: Thousand-Year Blood War Part 2'];
+      final rightPart = MediaNameAdapter.scoreAgainstTitles(
+        'Bleach Thousand Year Blood War Part 2',
+        partTargets,
+      );
+      final wrongPart = MediaNameAdapter.scoreAgainstTitles(
+        'Bleach Thousand Year Blood War Part 1',
+        partTargets,
+      );
+      expect(rightPart, greaterThan(wrongPart));
+    });
   });
 }

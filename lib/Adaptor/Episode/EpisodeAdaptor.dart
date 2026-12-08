@@ -12,6 +12,7 @@ import 'package:string_similarity/string_similarity.dart';
 import '../../Animation/ScaleAnimation.dart';
 import '../../DataClass/Media.dart';
 import '../../Screens/Anime/Player/Player.dart';
+import '../../Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import '../../Widgets/CustomBottomDialog.dart';
 import 'EpisodeCompactViewHolder.dart';
 import 'EpisodeGridViewHolder.dart';
@@ -627,6 +628,97 @@ int? findBestSourceIndex(
 }
 
 
+String _videoDedupeKey(Video v) {
+  final headers = v.headers;
+  final headerStr = (headers == null || headers.isEmpty)
+      ? ''
+      : (headers.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
+  return '${v.url.trim()}|${v.quality.trim()}|$headerStr';
+}
+
+Stream<List<Video>> _streamVideosForEpisode(
+  Source source,
+  DEpisode episode,
+) {
+  final controller = StreamController<List<Video>>();
+  StreamSubscription<List<Video>>? activeSub;
+  var cancelled = false;
+
+  controller.onCancel = () async {
+    cancelled = true;
+    await activeSub?.cancel();
+  };
+
+  Future<void> run() async {
+    final targets = <DEpisode>[episode, ...?episode.siblings];
+    final supportsStream =
+        Platform.isAndroid &&
+        (source.methods is CloudStreamSourceMethods ||
+            source.methods is AniyomiSourceMethods);
+
+    for (var i = 0; i < targets.length; i++) {
+      if (cancelled) break;
+      final item = targets[i];
+      final itemTimeout =
+          i == 0 ? const Duration(seconds: 60) : const Duration(seconds: 30);
+
+      if (supportsStream) {
+        final done = Completer<void>();
+        final timer = Timer(itemTimeout, () {
+          if (!done.isCompleted) done.complete();
+        });
+        try {
+          activeSub = source.methods
+              .getVideoListStream(item)
+              .listen(
+                (batch) {
+                  if (!cancelled && batch.isNotEmpty) {
+                    controller.add(batch);
+                  }
+                },
+                onError: (Object err, StackTrace st) {
+                  if (!cancelled) controller.addError(err, st);
+                },
+                onDone: () {
+                  if (!done.isCompleted) done.complete();
+                },
+                cancelOnError: false,
+              );
+          await done.future;
+        } catch (err, st) {
+          if (!cancelled) controller.addError(err, st);
+        } finally {
+          timer.cancel();
+          try {
+            await activeSub?.cancel();
+          } catch (_) {}
+          activeSub = null;
+        }
+      } else {
+        try {
+          final list = await source.methods
+              .getVideoList(item)
+              .timeout(itemTimeout, onTimeout: () => <Video>[]);
+          if (!cancelled && list.isNotEmpty) {
+            controller.add(list);
+          }
+        } catch (err, st) {
+          if (!cancelled) controller.addError(err, st);
+        }
+      }
+    }
+
+    if (!cancelled && !controller.isClosed) {
+      await controller.close();
+    }
+  }
+
+  unawaited(run());
+  return controller.stream;
+}
+
 void openSourceSelectionSheet(
   BuildContext context,
   DEpisode episode,
@@ -634,28 +726,246 @@ void openSourceSelectionSheet(
   Media mediaData,
   VoidCallback? onTapCallback,
 ) {
-  final autoKey = "${mediaData.id}-${source.name}-autoSource";
-  final lastSourceKey = "${mediaData.id}-${source.name}-lastSource";
-
-  bool autoSelect = loadCustomData(autoKey, defaultValue: false)!;
-  final videoFuture = getCombinedVideoList(source, episode);
-
   final dialog = CustomBottomDialog(
     title: "Select Source",
     viewList: [
-      StatefulBuilder(
-        builder: (context, setState) => Padding(
+      _SourceSelectionSheet(
+        episode: episode,
+        source: source,
+        mediaData: mediaData,
+        onTapCallback: onTapCallback,
+      ),
+    ],
+  );
+
+  showCustomBottomDialog(context, dialog);
+}
+
+class _SourceSelectionSheet extends StatefulWidget {
+  final DEpisode episode;
+  final Source source;
+  final Media mediaData;
+  final VoidCallback? onTapCallback;
+
+  const _SourceSelectionSheet({
+    required this.episode,
+    required this.source,
+    required this.mediaData,
+    this.onTapCallback,
+  });
+
+  @override
+  State<_SourceSelectionSheet> createState() => _SourceSelectionSheetState();
+}
+
+class _SourceSelectionSheetState extends State<_SourceSelectionSheet> {
+  late bool _autoSelect;
+  late final String _autoKey;
+  late final String _lastSourceKey;
+  late final String _cacheKey;
+
+  StreamSubscription<List<Video>>? _subscription;
+  final List<Video> _videos = [];
+  final Set<String> _seenKeys = {};
+  bool _isLoading = true;
+  Object? _cloudflareError;
+  bool _autoOpened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoKey = "${widget.mediaData.id}-${widget.source.name}-autoSource";
+    _lastSourceKey = "${widget.mediaData.id}-${widget.source.name}-lastSource";
+    _cacheKey =
+        "${widget.source.id ?? widget.source.name}-${widget.episode.url ?? widget.episode.episodeNumber}";
+    _autoSelect = loadCustomData(_autoKey, defaultValue: false) ?? false;
+    _startExtraction();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  void _startExtraction({bool clearCache = false}) {
+    unawaited(_subscription?.cancel());
+    if (clearCache) {
+      _videoCache.remove(_cacheKey);
+      widget.episode.servers = null;
+    }
+
+    setState(() {
+      _videos.clear();
+      _seenKeys.clear();
+      _cloudflareError = null;
+      _autoOpened = false;
+      _isLoading = true;
+    });
+
+    if (widget.episode.servers != null && widget.episode.servers!.isNotEmpty) {
+      _applyVideos(widget.episode.servers!);
+      _finalizeExtraction();
+      return;
+    }
+
+    final cachedEntry = _videoCache[_cacheKey];
+    if (cachedEntry != null &&
+        cachedEntry.videos.isNotEmpty &&
+        DateTime.now().difference(cachedEntry.cachedAt) < _kVideoCacheTtl &&
+        !cachedEntry.videos.any((v) => _isLocalhostVideoUrl(v.url))) {
+      widget.episode.servers = cachedEntry.videos;
+      _applyVideos(cachedEntry.videos);
+      _finalizeExtraction();
+      return;
+    }
+    if (cachedEntry != null) {
+      _videoCache.remove(_cacheKey);
+    }
+
+    _subscription = _streamVideosForEpisode(
+      widget.source,
+      widget.episode,
+    ).listen(
+      (batch) {
+        if (!mounted) return;
+        final added = _applyVideos(batch);
+        if (added) {
+          setState(() {});
+        }
+      },
+      onError: (Object err) {
+        if (!mounted) return;
+        if (CloudflareHelper.isCloudflareError(err)) {
+          _cloudflareError ??= err;
+        }
+      },
+      onDone: _finalizeExtraction,
+      cancelOnError: false,
+    );
+  }
+
+  bool _applyVideos(List<Video> batch) {
+    var added = false;
+    for (final v in batch) {
+      final cleanUrl = v.url.trim();
+      if (cleanUrl.isEmpty || cleanUrl.toLowerCase() == 'null') continue;
+      if (_seenKeys.add(_videoDedupeKey(v))) {
+        _videos.add(v);
+        added = true;
+      }
+    }
+    if (added && _videos.isNotEmpty) {
+      if (widget.source.methods is CloudStreamSourceMethods) {
+        _mergeSubtitlesAcrossVideos(_videos);
+      }
+      final isAniyomi = widget.source.methods is AniyomiSourceMethods;
+      final indexed = _videos.asMap().entries.toList();
+      indexed.sort((a, b) {
+        final prefA = _isVideoPreferred(a.value) ? 1 : 0;
+        final prefB = _isVideoPreferred(b.value) ? 1 : 0;
+        if (prefA != prefB) return prefB.compareTo(prefA);
+        if (!isAniyomi) {
+          final scoreDiff = _extractResolutionScore(
+            b.value,
+          ).compareTo(_extractResolutionScore(a.value));
+          if (scoreDiff != 0) return scoreDiff;
+        }
+        return a.key.compareTo(b.key);
+      });
+      _videos
+        ..clear()
+        ..addAll(indexed.map((e) => e.value));
+    }
+    return added;
+  }
+
+  void _finalizeExtraction() {
+    if (!mounted) return;
+    if (_videos.isNotEmpty &&
+        !_videos.any((v) => _isLocalhostVideoUrl(v.url))) {
+      _videoCache[_cacheKey] = _CachedVideosEntry(
+        List<Video>.from(_videos),
+        DateTime.now(),
+      );
+      widget.episode.servers = List<Video>.from(_videos);
+    }
+
+    setState(() {
+      _isLoading = false;
+    });
+
+    if (_videos.length == 1 && !_autoOpened) {
+      _autoOpened = true;
+      _openPlayer(0);
+    }
+  }
+
+  void _openPlayer(int index) {
+    if (!mounted || index < 0 || index >= _videos.length) return;
+    unawaited(_subscription?.cancel());
+    final selected = _videos[index];
+    saveCustomData(
+      _lastSourceKey,
+      selected.title ?? selected.quality,
+    );
+    final videosSnapshot = List<Video>.from(_videos);
+    Future.microtask(() {
+      if (!mounted) return;
+      Navigator.pop(context);
+      widget.onTapCallback?.call();
+      navigateToPage(
+        context,
+        MediaPlayer(
+          media: widget.mediaData,
+          index: index,
+          videos: videosSnapshot,
+          currentEpisode: widget.episode,
+          source: widget.source,
+        ),
+      );
+    });
+  }
+
+  Future<void> _verifyCloudflareAndRetry() async {
+    final challengeUrl = CloudflareHelper.extractChallengeUrl(
+          _cloudflareError,
+          fallbackUrl: widget.source.baseUrl,
+        ) ??
+        widget.episode.url;
+    if (challengeUrl == null || challengeUrl.isEmpty) {
+      snackString('No site URL available for Cloudflare verification');
+      return;
+    }
+    final solved = await CloudflareHelper.openBypass(
+      context,
+      url: challengeUrl,
+      title: widget.source.name,
+    );
+    if (solved && mounted) {
+      _startExtraction(clearCache: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Checkbox(
-                value: autoSelect,
+                value: _autoSelect,
                 onChanged: (checked) {
-                  autoSelect = checked ?? false;
-                  saveCustomData(autoKey, autoSelect);
-                  if (!autoSelect) {
-                    saveCustomData(lastSourceKey, null);
+                  _autoSelect = checked ?? false;
+                  saveCustomData(_autoKey, _autoSelect);
+                  if (!_autoSelect) {
+                    saveCustomData(_lastSourceKey, null);
                   }
                   setState(() {});
                 },
@@ -667,172 +977,130 @@ void openSourceSelectionSheet(
             ],
           ),
         ),
-      ),
-      FutureBuilder<List<Video>>(
-        future: videoFuture,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-
-          if (snapshot.data?.length == 1) {
-            final video = snapshot.data!.first;
-            saveCustomData(
-              lastSourceKey,
-              video.title ?? video.quality,
-            );
-
-            Future.microtask(() {
-              if (!context.mounted) return;
-
-              Navigator.pop(context);
-
-              onTapCallback?.call();
-
-              navigateToPage(
-                context,
-                MediaPlayer(
-                  media: mediaData,
-                  index: 0,
-                  videos: snapshot.data!,
-                  currentEpisode: episode,
-                  source: source,
-                ),
-              );
-            });
-            return const SizedBox.shrink();
-          }
-
-          return _buildSourceList(
-            context,
-            snapshot.data!,
-            episode,
-            source,
-            mediaData,
-            onTapCallback,
-          );
-        },
-      ),
-    ],
-  );
-
-  showCustomBottomDialog(context, dialog);
-}
-
-Widget _buildSourceList(
-  BuildContext context,
-  List<Video> videos,
-  DEpisode episode,
-  Source source,
-  Media mediaData,
-  VoidCallback? onTapCallback,
-) {
-  final lastSourceKey = "${mediaData.id}-${source.name}-lastSource";
-
-  if (videos.isEmpty) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              "No stream servers found for this episode.",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () {
-                final cacheKey =
-                    "${source.id ?? source.name}-${episode.url ?? episode.episodeNumber}";
-                _videoCache.remove(cacheKey);
-                Navigator.pop(context);
-                openSourceSelectionSheet(
-                  context,
-                  episode,
-                  source,
-                  mediaData,
-                  onTapCallback,
-                );
-              },
-              icon: const Icon(Icons.refresh),
-              label: const Text("Retry"),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  return Column(
-    children: List.generate(
-      videos.length,
-      (index) {
-        final item = videos[index];
-
-        return Card(
-          margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 4,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              saveCustomData(
-                lastSourceKey,
-                item.title ?? item.quality,
-              );
-
-              onTapCallback?.call();
-              Navigator.pop(context);
-
-              navigateToPage(
-                context,
-                MediaPlayer(
-                  media: mediaData,
-                  index: index,
-                  videos: videos,
-                  currentEpisode: episode,
-                  source: source,
-                ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.title ?? item.quality,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+        if (_isLoading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Column(
+              children: [
+                const LinearProgressIndicator(minHeight: 3),
+                if (_videos.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 16),
+                    child: Center(
+                      child: Text('Extracting available servers...'),
                     ),
                   ),
+              ],
+            ),
+          ),
+        if (!_isLoading && _videos.isEmpty && _cloudflareError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: theme.outline.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.shield_outlined, size: 40, color: theme.primary),
+                  const SizedBox(height: 10),
+                  const Text(
+                    "Cloudflare Verification Required",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    "Complete the security check for ${widget.source.name} to load video servers.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: theme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: _verifyCloudflareAndRetry,
+                    icon: const Icon(Icons.verified_user_rounded),
+                    label: const Text("Verify Cloudflare & Retry"),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (!_isLoading && _videos.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Icon(
-                    Icons.play_arrow,
-                    size: 24,
-                    color: Theme.of(context).colorScheme.primary,
+                    Icons.error_outline,
+                    size: 48,
+                    color: theme.error,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    "No stream servers found for this episode.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () => _startExtraction(clearCache: true),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text("Retry"),
                   ),
                 ],
               ),
             ),
           ),
-        );
-      },
-    ),
-  );
+        ...List.generate(
+          _videos.length,
+          (index) {
+            final item = _videos[index];
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: 4,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _openPlayer(index),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.title ?? item.quality,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.play_arrow,
+                        size: 24,
+                        color: theme.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
 }

@@ -8,6 +8,7 @@ import '../../../../Functions/Function.dart';
 import '../../../../Preferences/PrefManager.dart';
 import '../../Widgets/Releasing.dart';
 import 'BaseParser.dart';
+import 'Functions/CloudflareHelper.dart';
 import 'Widgets/SourceSelector.dart';
 
 abstract class BaseWatchScreen<T extends StatefulWidget> extends State<T> {
@@ -122,10 +123,104 @@ abstract class BaseWatchScreen<T extends StatefulWidget> extends State<T> {
           if (viewModel.source.value != null)
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
-              spacing: 8,
-              children: [_buildWrongTitle()],
+              spacing: 12,
+              children: [
+                _buildCloudflareButton(),
+                _buildWrongTitle(),
+              ],
             ),
         ],
+      ),
+    );
+  }
+
+  Future<void> openCloudflareVerification() async {
+    final activeSource = viewModel.source.value;
+    if (activeSource == null) return;
+    final targetUrl = viewModel.error.value?.challengeUrl ??
+        viewModel.selectedMedia.value?.url ??
+        activeSource.baseUrl;
+    final normalized = CloudflareHelper.normalizeUrl(targetUrl);
+    if (normalized == null) {
+      snackString('No website URL available for ${activeSource.name}');
+      return;
+    }
+    final verified = await CloudflareHelper.openBypass(
+      context,
+      url: normalized,
+      title: activeSource.name,
+    );
+    if (verified && mounted) {
+      await viewModel.retryAfterCloudflare(mediaData);
+    }
+  }
+
+  Widget _buildCloudflareButton() {
+    final theme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: openCloudflareVerification,
+      child: Tooltip(
+        message: 'Verify Cloudflare / Bypass',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shield_outlined, size: 16, color: theme.primary),
+              const SizedBox(width: 4),
+              Text(
+                'Bypass',
+                style: TextStyle(
+                  color: theme.primary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget buildCloudflareErrorCard(BuildContext context) {
+    final theme = Theme.of(context).colorScheme;
+    final sourceName = viewModel.source.value?.name ?? 'this extension';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: theme.surfaceContainerHighest.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: theme.outline.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.shield_outlined, size: 42, color: theme.primary),
+            const SizedBox(height: 10),
+            const Text(
+              'Cloudflare Verification Required',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Complete the security check for $sourceName and retry automatically.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: theme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: openCloudflareVerification,
+              icon: const Icon(Icons.verified_user_rounded),
+              label: const Text('Verify & Retry'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -2,22 +2,37 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart'
+    hide CookieManager;
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:rhttp/rhttp.dart';
 
+import '../Preferences/PrefManager.dart';
 import 'CookieManager.dart';
 import 'DnsManager.dart';
 import 'LogInterceptor.dart';
 
 class NetworkManager extends GetxController {
-  final String _userAgent = _buildUserAgent();
+  String _userAgent = _buildUserAgent();
   late RhttpClient _client;
+  late final _DelegatingHttpClient _delegatingClient = _DelegatingHttpClient(
+    this,
+  );
+  bool _clientDisposed = false;
 
-  RhttpClient get client => _client;
+  String get userAgent => _userAgent;
 
-  RhttpCompatibleClient get compatibleClient =>
-      RhttpCompatibleClient.of(_client);
+  RhttpClient get client {
+    if (_clientDisposed) {
+      _initClient();
+    }
+    return _client;
+  }
+
+  http.Client get compatibleClient => _delegatingClient;
 
   @override
   void onInit() {
@@ -25,10 +40,36 @@ class NetworkManager extends GetxController {
     super.onInit();
   }
 
+  Future<void> initUserAgent() async {
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        final ua = await InAppWebViewController.getDefaultUserAgent();
+        if (ua.isNotEmpty) {
+          updateUserAgent(ua);
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to get WebView default user-agent: $e');
+    }
+  }
+
+  void updateUserAgent(String ua) {
+    if (ua.isEmpty) return;
+    final changed = _userAgent != ua;
+    _userAgent = ua;
+    AnymeXRuntimeBridge.userAgentMap[''] = ua;
+    unawaited(AnymeXRuntimeBridge.setUserAgent('', ua));
+    if (changed) {
+      _delegatingClient.invalidate();
+      _initClient();
+    }
+  }
+
   final cookieManager = CookieManager();
   RhttpClient _initClient() {
     try {
-      var dns = DohProvider.cloudflare.url;
+      final useDoh = loadCustomData<bool>('enableDoh', defaultValue: false) == true;
+      final dns = DohProvider.cloudflare.url;
 
       var interceptors = [LogInterceptor(), cookieManager];
 
@@ -43,26 +84,29 @@ class NetworkManager extends GetxController {
           connectTimeout: Duration(seconds: 15),
           timeout: Duration(seconds: 30),
         ),
-        dnsSettings: DnsSettings.dynamic(
-          resolver: (host) async {
-            try {
-              return await DnsManager.resolveWithDoh(host, dns);
-            } catch (e) {
-              debugPrint('DoH failed for $host → fallback');
+        dnsSettings: useDoh
+            ? DnsSettings.dynamic(
+                resolver: (host) async {
+                  try {
+                    return await DnsManager.resolveWithDoh(host, dns);
+                  } catch (e) {
+                    debugPrint('DoH failed for $host → fallback');
 
-              try {
-                final res = await InternetAddress.lookup(host);
+                    try {
+                      final res = await InternetAddress.lookup(host);
 
-                return res.map((e) => e.address).toList();
-              } catch (e) {
-                debugPrint('Fallback DNS failed for $host');
-                return [];
-              }
-            }
-          },
-        ),
+                      return res.map((e) => e.address).toList();
+                    } catch (e) {
+                      debugPrint('Fallback DNS failed for $host');
+                      return [];
+                    }
+                  }
+                },
+              )
+            : null,
       );
 
+      _clientDisposed = false;
       _client = RhttpClient.createSync(
         interceptors: interceptors,
         settings: clientSettings,
@@ -243,8 +287,69 @@ class NetworkManager extends GetxController {
 
   @override
   void onClose() {
+    _clientDisposed = true;
+    _delegatingClient.invalidate();
     _client.dispose();
     super.onClose();
+  }
+}
+
+/// Non-closing delegating [http.Client] backed by [NetworkManager.client].
+/// Ignores [close] calls from extension callers so the shared [RhttpClient] is
+/// never disposed out from under concurrent requests, and transparently recreates
+/// the underlying client if it was ever disposed.
+class _DelegatingHttpClient extends http.BaseClient {
+  final NetworkManager _manager;
+  RhttpCompatibleClient? _inner;
+
+  _DelegatingHttpClient(this._manager);
+
+  RhttpCompatibleClient _getOrCreate() {
+    if (_manager._clientDisposed) {
+      _inner = null;
+      _manager._initClient();
+    }
+    return _inner ??= RhttpCompatibleClient.of(_manager.client);
+  }
+
+  void invalidate() {
+    _inner = null;
+  }
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      return await _getOrCreate().send(request);
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.contains('Disposed') || msg.contains('disposed')) {
+        _inner = null;
+        _manager._clientDisposed = true;
+        _manager._initClient();
+        final retryReq = _cloneRequestIfNeeded(request);
+        return await _getOrCreate().send(retryReq);
+      }
+      rethrow;
+    }
+  }
+
+  http.BaseRequest _cloneRequestIfNeeded(http.BaseRequest request) {
+    if (!request.finalized) return request;
+    if (request is http.Request) {
+      final copy = http.Request(request.method, request.url)
+        ..headers.addAll(request.headers)
+        ..followRedirects = request.followRedirects
+        ..maxRedirects = request.maxRedirects
+        ..persistentConnection = request.persistentConnection
+        ..bodyBytes = request.bodyBytes;
+      return copy;
+    }
+    return request;
+  }
+
+  @override
+  void close() {
+    // Intentionally a no-op: shared NetworkManager client lifecycle is app-scoped.
   }
 }
 

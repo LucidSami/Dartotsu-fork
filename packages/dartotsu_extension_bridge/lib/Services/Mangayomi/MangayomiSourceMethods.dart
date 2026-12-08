@@ -80,9 +80,11 @@ class MangayomiSourceMethods implements SourceMethods {
         }
       }
       return DMedia(
-        title: media.title,
+        title: (data.name?.trim().isNotEmpty == true) ? data.name : media.title,
         url: media.url,
-        cover: media.cover,
+        cover: (data.imageUrl?.trim().isNotEmpty == true)
+            ? data.imageUrl
+            : media.cover,
         description: data.description,
         artist: data.artist,
         author: data.author,

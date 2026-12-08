@@ -5,8 +5,14 @@
 # Google Play Core classes
 -keep class com.google.android.play.core.** { *; }
 
-# Keep necessary AndroidX lifecycle classes
+# Keep necessary AndroidX lifecycle, UI, and preference classes
 -keep class androidx.lifecycle.** { *; }
+-keep class androidx.appcompat.** { *; }
+-keep class androidx.fragment.** { *; }
+-keep class androidx.preference.** { *; }
+-keep class androidx.core.** { *; }
+-keep class com.google.android.material.** { *; }
+-keep class soko.ekibun.flutter_qjs.** { *; }
 
 # Keep your custom package classes (optimize to specific ones if possible)
 -keep class com.aayush262.** { *; }

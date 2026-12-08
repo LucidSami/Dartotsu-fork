@@ -76,6 +76,19 @@ class LnReaderSourceMethods extends SourceMethods {
   JavascriptRuntime? _runtime;
   JsCheerio? _cheerio;
   Completer<void>? _initCompleter;
+  Future<void> _jsQueue = Future.value();
+
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _jsQueue = _jsQueue.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, s) {
+        completer.completeError(e, s);
+      }
+    });
+    return completer.future;
+  }
 
   Future<void> _ensureInit() {
     final existing = _initCompleter;
@@ -113,7 +126,7 @@ module={},exports=Function("return this")(),Object.defineProperties(module,{name
 ''');
 
     JsPolyfills(runtime).init();
-    JsHttpClient(runtime).init();
+    JsHttpClient(runtime, baseUrl: source.baseUrl).init();
     JsLibs(runtime).init();
     JsHtmlParser(runtime).init();
     _cheerio = JsCheerio(runtime)..init();
@@ -235,27 +248,29 @@ var extension = pluginInstance;
 
   // --- raw plugin calls -----------------------------------------------------
 
-  Future<dynamic> _callAsync(String expr) async {
-    await _ensureInit();
-    final asyncResult = await _runtime!.evaluateAsync(
-      'jsonStringify(() => extension.$expr)',
-    );
-    if (asyncResult.isError) {
-      throw Exception(
-        'LNReader JS async call failed ($expr): ${asyncResult.stringResult}',
+  Future<dynamic> _callAsync(String expr) {
+    return _enqueue(() async {
+      await _ensureInit();
+      final asyncResult = await _runtime!.evaluateAsync(
+        'jsonStringify(() => extension.$expr)',
       );
-    }
-    final promised = await _runtime!.handlePromise(asyncResult);
-    if (promised.isError) {
-      throw Exception(
-        'LNReader promise rejected ($expr): ${promised.stringResult}',
-      );
-    }
-    if (promised.stringResult.isEmpty ||
-        promised.stringResult == 'undefined') {
-      return null;
-    }
-    return jsonDecode(promised.stringResult);
+      if (asyncResult.isError) {
+        throw Exception(
+          'LNReader JS async call failed ($expr): ${asyncResult.stringResult}',
+        );
+      }
+      final promised = await _runtime!.handlePromise(asyncResult);
+      if (promised.isError) {
+        throw Exception(
+          'LNReader promise rejected ($expr): ${promised.stringResult}',
+        );
+      }
+      if (promised.stringResult.isEmpty ||
+          promised.stringResult == 'undefined') {
+        return null;
+      }
+      return jsonDecode(promised.stringResult);
+    });
   }
 
   T _call<T>(String expr, T fallback) {
@@ -315,6 +330,15 @@ var extension = pluginInstance;
   @override
   Future<Pages> getLatestUpdates(int page) => _popular(page, latest: true);
 
+  static bool _isCloudflareError(Object error) {
+    final msg = error.toString();
+    final lower = msg.toLowerCase();
+    return msg.contains('CLOUDFLARE_CHALLENGE') ||
+        lower.contains('cloudflare') ||
+        msg.contains('403') ||
+        msg.contains('503');
+  }
+
   @override
   Future<Pages> search(String query, int page, List<dynamic> filters) async {
     try {
@@ -322,6 +346,9 @@ var extension = pluginInstance;
       final list = _toMediaList(raw);
       return Pages(list: list, hasNextPage: list.isNotEmpty);
     } catch (e) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       Logger.log('LNReader searchNovels failed: $e, falling back to popularNovels');
       try {
         final raw = await _callAsync(
@@ -335,6 +362,9 @@ var extension = pluginInstance;
             .toList();
         return Pages(list: filtered, hasNextPage: list.isNotEmpty);
       } catch (e2) {
+        if (_isCloudflareError(e2)) {
+          rethrow;
+        }
         Logger.log('LNReader popularNovels fallback failed: $e2');
         return Pages(list: [], hasNextPage: false);
       }
@@ -448,24 +478,29 @@ var extension = pluginInstance;
   @override
   Future<String?> getNovelContent(DEpisode episode) async {
     try {
-      await _ensureInit();
-      final asyncRes = await _runtime!.evaluateAsync(
-        'jsonStringify(() => extension.parseChapter('
-        '${jsonEncode(episode.url ?? '')}))',
-      );
-      if (asyncRes.isError) {
-        throw Exception('LNReader parseChapter async error: ${asyncRes.stringResult}');
-      }
-      final res = await _runtime!.handlePromise(asyncRes);
-      if (res.isError) {
-        throw Exception('LNReader parseChapter promise error: ${res.stringResult}');
-      }
-      if (res.stringResult.isEmpty || res.stringResult == 'undefined') {
-        return null;
-      }
-      final decoded = jsonDecode(res.stringResult);
-      return decoded is String ? decoded : decoded?.toString();
+      return await _enqueue(() async {
+        await _ensureInit();
+        final asyncRes = await _runtime!.evaluateAsync(
+          'jsonStringify(() => extension.parseChapter('
+          '${jsonEncode(episode.url ?? '')}))',
+        );
+        if (asyncRes.isError) {
+          throw Exception('LNReader parseChapter async error: ${asyncRes.stringResult}');
+        }
+        final res = await _runtime!.handlePromise(asyncRes);
+        if (res.isError) {
+          throw Exception('LNReader parseChapter promise error: ${res.stringResult}');
+        }
+        if (res.stringResult.isEmpty || res.stringResult == 'undefined') {
+          return null;
+        }
+        final decoded = jsonDecode(res.stringResult);
+        return decoded is String ? decoded : decoded?.toString();
+      });
     } catch (e) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       Logger.log('LNReader parseChapter failed: $e');
       return null;
     }

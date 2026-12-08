@@ -116,7 +116,10 @@ Future<String> _toHttpResponse(Client client, String method, List args) async {
         e.key.toLowerCase() == HttpHeaders.contentTypeHeader &&
         e.value.toLowerCase().contains("application/json"),
   );
-  if (hasJsonContentType) {
+  if (hasJsonContentType &&
+      body != null &&
+      method != "GET" &&
+      method != "HEAD") {
     request.body = body is String ? body : json.encode(body);
     request.headers.addAll(headers ?? {});
     http.StreamedResponse response = await client.send(request);

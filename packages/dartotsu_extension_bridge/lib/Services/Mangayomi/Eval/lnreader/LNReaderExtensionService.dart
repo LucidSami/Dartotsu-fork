@@ -7,6 +7,7 @@ import '../../../LnReader/Js/HtmlParser.dart';
 import '../../../LnReader/Js/HttpClient.dart';
 import '../../../LnReader/Js/Libs.dart';
 import '../../../LnReader/Js/Polyfills.dart';
+import '../../../LnReader/Js/Storage.dart';
 import '../../../LnReader/Models/NovelModels.dart';
 import '../dart/model/filter.dart';
 import '../dart/model/m_chapter.dart';
@@ -38,10 +39,11 @@ globalThis.self = globalThis;
 module={},exports=Function("return this")(),Object.defineProperties(module,{namespace:{set:function(a){exports=a}},exports:{set:function(a){for(var b in a)a.hasOwnProperty(b)&&(exports[b]=a[b])},get:function(){return exports}}});
 ''');
     JsPolyfills(runtime).init();
-    JsHttpClient(runtime).init();
+    JsHttpClient(runtime, baseUrl: source.baseUrl).init();
     JsLibs(runtime).init();
     JsHtmlParser(runtime).init();
     JsCheerio(runtime).init();
+    JsStorage(runtime, sourceId: source.id?.toString() ?? source.name ?? 'lnreader').init();
     runtime.evaluate('''
 const require = (package) => {
   switch (package) {
@@ -54,7 +56,22 @@ const require = (package) => {
     case "urlencode":
         return {encode: urlencode, decode: urldecode};
     case "@libs/fetch":
-        return {fetchApi: fetchApi, fetchText: fetchText, fetchProto: fetchProto};
+        return {
+          fetchApi: fetchApi,
+          fetchText: fetchText,
+          fetchProto: fetchProto,
+          fetchViaWebview: fetchViaWebview
+        };
+    case "@libs/pluginError":
+        return {
+          PluginError: PluginError,
+          createPluginError: createPluginError,
+          httpError: httpError,
+          checkResponse: checkResponse,
+          isChallengeHtml: isChallengeHtml,
+          assertNoChallenge: assertNoChallenge,
+          isPluginError: isPluginError
+        };
     case "@libs/novelStatus":
         return {NovelStatus: NovelStatus};
     case "@libs/isAbsoluteUrl":
@@ -71,7 +88,7 @@ const require = (package) => {
     case "@libs/defaultCover":
         return {defaultCover: 'https://raw.githubusercontent.com/LNReader/lnreader-plugins/refs/heads/master/public/static/coverNotAvailable.webp'};
     case "@libs/storage":
-        return {storage: {get: () => null, set: () => null}, localStorage: {get: () => null, set: () => null}, sessionStorage: {get: () => null, set: () => null}};
+        return {storage: storage, localStorage: localStorage, sessionStorage: sessionStorage};
     case "@libs/aes":
         return {
           gcm: function(key, nonce) {

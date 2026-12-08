@@ -8,6 +8,7 @@ import '../../../../../Api/EpisodeDetails/Anify/Anify.dart';
 import '../../../../../Api/EpisodeDetails/Kitsu/Kitsu.dart';
 import '../../../../../DataClass/Media.dart';
 import '../../../../../Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import '../Functions/CloudflareHelper.dart';
 import 'Widget/AnimeCompactSettings.dart';
 
 class AnimeParser extends BaseParser {
@@ -93,12 +94,28 @@ class AnimeParser extends BaseParser {
 
   @override
   Future<void> searchMedia(source, mediaData, {onFinish}) async {
+    currentMedia = mediaData;
     clearMediaContent();
     super.searchMedia(
       source,
       mediaData,
       onFinish: (r) => getEpisode(r, source),
     );
+  }
+
+  @override
+  Future<void> retryAfterCloudflare(Media mediaData) async {
+    final activeSource = source.value;
+    if (activeSource == null) return;
+    currentMedia = mediaData;
+    error.value = null;
+    final matched = selectedMedia.value;
+    if (matched != null && matched.url != null) {
+      episodeList.value = null;
+      getEpisode(matched, activeSource);
+    } else {
+      await searchMedia(activeSource, mediaData);
+    }
   }
 
   void getEpisode(DMedia? media, Source source) async {
@@ -111,6 +128,19 @@ class AnimeParser extends BaseParser {
     try {
       m = await source.methods.getDetail(media);
     } catch (e, c) {
+      if (CloudflareHelper.isCloudflareError(e)) {
+        error.value = ParserError(
+          ErrorType.Cloudflare,
+          e.toString(),
+          challengeUrl: CloudflareHelper.extractChallengeUrl(
+            e,
+            fallbackUrl: media.url ?? source.baseUrl,
+          ),
+        );
+        episodeList.value = {};
+        debugPrint("Cloudflare challenge fetching media details: $e");
+        return;
+      }
       if (usedCachedShowResponse && currentMedia != null) {
         debugPrint(
           'getDetail failed for cached match; clearing stale ShowResponse and re-searching',
@@ -127,6 +157,7 @@ class AnimeParser extends BaseParser {
       return;
     }
 
+    error.value = null;
     dataLoaded.value = true;
 
     final chapters = m.episodes;

@@ -59,7 +59,7 @@ class _WebViewState extends State<WebView> {
     _cookieSyncTimer = Timer(const Duration(milliseconds: 250), () async {
       await cookieManager.readCookiesFromWebView(url, _controller);
 
-      // Sync cookies to AnymeXBridge
+      // Sync cookies & User-Agent to AnymeXBridge
       final domain = url.host;
       final cookies = cookieManager.getCookiesForDomain(domain);
       if (cookies.isNotEmpty) {
@@ -69,6 +69,16 @@ class _WebViewState extends State<WebView> {
           await AnymeXBridge.setCookies(url.toString(), cookieHeader);
         } catch (_) {}
       }
+      try {
+        final evaluatedUa = await _controller?.evaluateJavascript(
+          source: 'navigator.userAgent',
+        );
+        if (evaluatedUa is String && evaluatedUa.trim().isNotEmpty) {
+          final ua = evaluatedUa.trim();
+          Get.find<NetworkManager>().updateUserAgent(ua);
+          await AnymeXBridge.setUserAgent(url.toString(), ua);
+        }
+      } catch (_) {}
 
       // Detect Cloudflare bypass and auto-close
       if (!_cloudflareResolved && cookies.any((c) => c.name == 'cf_clearance')) {
@@ -424,6 +434,14 @@ class _WebViewState extends State<WebView> {
         final cookieHeader =
             parsedStored.map((c) => "${c.name}=${c.value}").join("; ");
         await AnymeXBridge.setCookies(uri.toString(), cookieHeader);
+        final evaluatedUa = await _controller?.evaluateJavascript(
+          source: 'navigator.userAgent',
+        );
+        if (evaluatedUa is String && evaluatedUa.trim().isNotEmpty) {
+          final ua = evaluatedUa.trim();
+          Get.find<NetworkManager>().updateUserAgent(ua);
+          await AnymeXBridge.setUserAgent(uri.toString(), ua);
+        }
       } catch (e) {
         debugPrint("Error syncing cookies to AnymeXBridge: $e");
       }
