@@ -19,6 +19,7 @@ import '../../Theme/CustomColorPicker.dart';
 import '../../Theme/LanguageSwitcher.dart';
 import '../../Widgets/AlertDialogBuilder.dart';
 import '../Anime/Player/Player.dart';
+import '../Anime/Player/SubtitleTextFormatter.dart';
 import 'BaseSettingsScreen.dart';
 
 class SettingsPlayerScreen extends StatefulWidget {
@@ -509,27 +510,17 @@ List<Widget> playerSettings(
                         : Color(playerSettings.subtitleBackgroundColor),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
-                    getString.subtitlePreview,
-                    style: TextStyle(
-                      fontSize: playerSettings.subtitleSize.toDouble(),
-                      fontFamily: playerSettings.subtitleFont,
-                      fontWeight: FontWeight
-                          .values[playerSettings.subtitleWeight.toInt()],
-                      inherit: false,
-                      color: Color(playerSettings.subtitleColor),
-                      shadows: [
-                        Shadow(offset: const Offset(-1.5, -1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(1.5, -1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(-1.5, 1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(1.5, 1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(-1.5, 0.0), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(1.5, 0.0), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(0.0, -1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(0.0, 1.5), blurRadius: 1.0, color: (playerSettings.subtitleOutlineColor == 0) ? Colors.black : Color(playerSettings.subtitleOutlineColor)),
-                        Shadow(offset: const Offset(1.0, 2.0), blurRadius: 4.0, color: Colors.black.withOpacity(0.85)),
-                      ],
-                    ),
+                  child: SubtitleOutlinedText(
+                    text: getString.subtitlePreview,
+                    fontSize: playerSettings.subtitleSize.toDouble(),
+                    fontFamily: playerSettings.subtitleFont,
+                    fontWeight: FontWeight.values[playerSettings.subtitleWeight
+                        .toInt()
+                        .clamp(0, FontWeight.values.length - 1)],
+                    textColor: Color(playerSettings.subtitleColor),
+                    outlineColor: playerSettings.subtitleOutlineColor == 0
+                        ? Colors.black
+                        : Color(playerSettings.subtitleOutlineColor),
                   ),
                 ),
               ],

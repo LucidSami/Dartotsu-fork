@@ -194,7 +194,10 @@ class ExoVideoPlayer extends BaseVideoPlayer {
             final lines = ((event['lines'] as List?) ?? const [])
                 .map((e) => e.toString())
                 .toList();
-            subtitle.value = lines;
+            final topLines = ((event['topLines'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .toList();
+            updateSubtitleCues(lines, rawTop: topLines);
             break;
 
           case 'error':
@@ -227,7 +230,7 @@ class ExoVideoPlayer extends BaseVideoPlayer {
     _fallbackTriggered = false;
     isBuffering.value = true;
     isCompleted.value = false;
-    subtitle.clear();
+    clearSubtitles();
 
     final resolvedUrl = await resolvePlaybackUrl(
       video,
@@ -357,7 +360,7 @@ class ExoVideoPlayer extends BaseVideoPlayer {
   Future<void> resetSubtitle() async {
     currentSubtitleUri.value = null;
     currentSubtitleLanguage.value = null;
-    subtitle.clear();
+    clearSubtitles();
     final ch = await _ensureChannel();
     await ch?.invokeMethod('resetSubtitle');
   }

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../SubtitleTextFormatter.dart';
+
 class Chapter {
   final String title;
   final double startTime;
@@ -31,7 +33,33 @@ abstract class BaseVideoPlayer extends GetxController {
   RxList<SubtitleTrack> subtitles = <SubtitleTrack>[].obs;
   RxList<AudioTrack> audios = <AudioTrack>[].obs;
   RxList<String> subtitle = <String>[].obs;
+  RxList<String> topSubtitle = <String>[].obs;
   RxList<Chapter> chapters = <Chapter>[].obs;
+
+  void updateSubtitleCues(
+    List<String> rawBottom, {
+    List<String> rawTop = const [],
+  }) {
+    final parsed = SubtitleTextFormatter.parseLines(
+      rawBottom,
+      rawTopLines: rawTop,
+    );
+    if (!subtitleLinesEqual(subtitle, parsed.bottomLines)) {
+      subtitle.value = List<String>.from(parsed.bottomLines);
+    }
+    if (!subtitleLinesEqual(topSubtitle, parsed.topLines)) {
+      topSubtitle.value = List<String>.from(parsed.topLines);
+    }
+  }
+
+  void clearSubtitles() {
+    if (subtitle.isNotEmpty) {
+      subtitle.clear();
+    }
+    if (topSubtitle.isNotEmpty) {
+      topSubtitle.clear();
+    }
+  }
   Rx<double> currentSpeed = 1.0.obs;
   Rx<String?> currentSubtitleLanguage = Rx<String?>(null);
   Rx<String?> currentSubtitleUri = Rx<String?>(null);

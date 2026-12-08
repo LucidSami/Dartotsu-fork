@@ -28,6 +28,7 @@ import 'Platform/BaseVideoPlayer.dart';
 import 'Platform/ExoVideoPlayer.dart';
 import 'Platform/MediaKitPlayer.dart';
 import 'PlayerController.dart';
+import 'SubtitleTextFormatter.dart';
 import 'Widgets/Indicator.dart';
 import '../../../Services/MediaService.dart';
 import '../../../Services/TrackSyncManager.dart';
@@ -313,18 +314,23 @@ class MediaPlayerState extends State<MediaPlayer>
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Obx(() {
-                    return MouseRegion(
-                      onHover: (_) => _onMouseMoved(),
-                      cursor: showControls.value
-                          ? SystemMouseCursors.basic
-                          : SystemMouseCursors.none,
-                      child: _buildVideoPlayer(
+                  Builder(
+                    builder: (context) {
+                      final playerBody = _buildVideoPlayer(
                         availableWidth,
                         episodePanelWidth!,
-                      ),
-                    );
-                  }),
+                      );
+                      return Obx(() {
+                        return MouseRegion(
+                          onHover: (_) => _onMouseMoved(),
+                          cursor: showControls.value
+                              ? SystemMouseCursors.basic
+                              : SystemMouseCursors.none,
+                          child: playerBody,
+                        );
+                      });
+                    },
+                  ),
                   Obx(() {
                     if (!showEpisodes.value) {
                       return const SizedBox();
@@ -359,108 +365,116 @@ class MediaPlayerState extends State<MediaPlayer>
   }
 
   Widget _buildVideoPlayer(double availableWidth, double episodePanelWidth) {
-    return Obx(() {
-      return SizedBox(
-        width: showEpisodes.value
-            ? availableWidth - episodePanelWidth
-            : availableWidth,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            videoPlayerController.playerWidget(),
-            _buildSubtitle(),
-            if (videoPlayerController.isResolvingTorrent.value)
-              Positioned(
-                top: 24,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      SizedBox(width: 10),
-                      Text(
-                        'Resolving torrent stream...',
-                        style: TextStyle(color: Colors.white, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
+    final stack = Stack(
+      alignment: Alignment.center,
+      children: [
+        videoPlayerController.playerWidget(),
+        _buildSubtitle(),
+        Obx(() {
+          if (!videoPlayerController.isResolvingTorrent.value) {
+            return const SizedBox.shrink();
+          }
+          return Positioned(
+            top: 24,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
               ),
-            if (isLongPress.value)
-              AnimatedAlign(
-                alignment: Alignment.topCenter,
-                duration: const Duration(milliseconds: 300),
-                child: Card(
-                  color: Colors.black.withOpacity(0.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8.0,
-                      vertical: 4.0,
-                    ),
-                    child: Text(
-                      '${videoPlayerController.currentSpeed.value}x ',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(20),
               ),
-            KeyboardListener(
-              focusNode: focusNode,
-              onKeyEvent: _handleKeyPress,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showControls.value = !showControls.value,
-                onPanUpdate: (_) => _onMouseMoved(),
-                onDoubleTapDown: (t) => _handleDoubleTap(t),
-                onLongPressStart: _handleLongPressStart,
-                onLongPressMoveUpdate: _handleLongPressMove,
-                onLongPressEnd: _handleLongPressEnd,
-                onVerticalDragUpdate: (e) async {
-                  if (isControlsLocked.value) return;
-                  final delta = e.delta.dy;
-                  final Offset position = e.localPosition;
-                  if (position.dx <= MediaQuery.of(context).size.width / 2) {
-                    if (!settings.adjustBrightness) return;
-                    final brightness = _brightnessValue.value - delta / 500;
-                    final result = brightness.clamp(0.0, 1.0);
-                    setBrightness(result);
-                  } else {
-                    if (!settings.adjustVolume) return;
-                    final volume = _volumeValue.value - delta / 500;
-                    final result = volume.clamp(0.0, 1.0);
-                    setVolume(result);
-                  }
-                },
-                child: AnimatedOpacity(
-                  opacity: showControls.value ? 0.5 : 0.0,
-                  duration: const Duration(milliseconds: 300),
-                  child: Container(color: Colors.black),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 10),
+                  Text(
+                    'Resolving torrent stream...',
+                    style: TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        Obx(() {
+          if (!isLongPress.value) {
+            return const SizedBox.shrink();
+          }
+          return AnimatedAlign(
+            alignment: Alignment.topCenter,
+            duration: const Duration(milliseconds: 300),
+            child: Card(
+              color: Colors.black.withValues(alpha: 0.5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8.0,
+                  vertical: 4.0,
+                ),
+                child: Text(
+                  '${videoPlayerController.currentSpeed.value}x ',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
-            _buildVideoOverlay(),
-            _buildBackwardRippleEffect(),
-            _buildForwardRippleEffect(),
-            AnimatedOpacity(
+          );
+        }),
+        KeyboardListener(
+          focusNode: focusNode,
+          onKeyEvent: _handleKeyPress,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showControls.value = !showControls.value,
+            onPanUpdate: (_) => _onMouseMoved(),
+            onDoubleTapDown: (t) => _handleDoubleTap(t),
+            onLongPressStart: _handleLongPressStart,
+            onLongPressMoveUpdate: _handleLongPressMove,
+            onLongPressEnd: _handleLongPressEnd,
+            onVerticalDragUpdate: (e) async {
+              if (isControlsLocked.value) return;
+              final delta = e.delta.dy;
+              final Offset position = e.localPosition;
+              if (position.dx <= MediaQuery.of(context).size.width / 2) {
+                if (!settings.adjustBrightness) return;
+                final brightness = _brightnessValue.value - delta / 500;
+                final result = brightness.clamp(0.0, 1.0);
+                setBrightness(result);
+              } else {
+                if (!settings.adjustVolume) return;
+                final volume = _volumeValue.value - delta / 500;
+                final result = volume.clamp(0.0, 1.0);
+                setVolume(result);
+              }
+            },
+            child: Obx(
+              () => AnimatedOpacity(
+                opacity: showControls.value ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 300),
+                child: Container(color: Colors.black),
+              ),
+            ),
+          ),
+        ),
+        _buildVideoOverlay(),
+        _buildBackwardRippleEffect(),
+        _buildForwardRippleEffect(),
+        IgnorePointer(
+          ignoring: true,
+          child: Obx(
+            () => AnimatedOpacity(
               curve: Curves.easeInOut,
               opacity: _volumeIndicator.value ? 1.0 : 0.0,
               duration: const Duration(milliseconds: 300),
@@ -469,7 +483,12 @@ class MediaPlayerState extends State<MediaPlayer>
                 isVolumeIndicator: true,
               ),
             ),
-            AnimatedOpacity(
+          ),
+        ),
+        IgnorePointer(
+          ignoring: true,
+          child: Obx(
+            () => AnimatedOpacity(
               curve: Curves.easeInOut,
               opacity: _brightnessIndicator.value ? 1.0 : 0.0,
               duration: const Duration(milliseconds: 300),
@@ -478,90 +497,134 @@ class MediaPlayerState extends State<MediaPlayer>
                 isVolumeIndicator: false,
               ),
             ),
-          ],
+          ),
         ),
+      ],
+    );
+
+    return Obx(() {
+      return SizedBox(
+        width: showEpisodes.value
+            ? availableWidth - episodePanelWidth
+            : availableWidth,
+        child: stack,
       );
     });
+  }
+
+  Widget _buildSubtitleBox(List<String> lines, double maxWidth) {
+    final weightIndex =
+        settings.subtitleWeight.toInt().clamp(0, FontWeight.values.length - 1);
+    final outlineColor = settings.subtitleOutlineColor == 0
+        ? Colors.black
+        : Color(settings.subtitleOutlineColor);
+    final backgroundColor = settings.subtitleBackgroundColor == 0
+        ? Colors.transparent
+        : Color(settings.subtitleBackgroundColor);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: SubtitleOutlinedText(
+        text: lines.join('\n'),
+        fontSize: settings.subtitleSize.toDouble(),
+        fontWeight: FontWeight.values[weightIndex],
+        fontFamily: settings.subtitleFont,
+        textColor: Color(settings.subtitleColor),
+        outlineColor: outlineColor,
+        maxWidth: maxWidth,
+      ),
+    );
   }
 
   Widget _buildSubtitle() {
-    return Obx(() {
-      if (videoPlayerController.subtitle.isEmpty || !settings.showSubtitle) {
-        return const SizedBox.shrink();
-      }
-      return AnimatedPositioned(
-        right: 0,
-        left: 0,
-        top: 0,
-        duration: const Duration(milliseconds: 100),
-        bottom: showControls.value
-            ? 100
-            : (24 + settings.subtitleBottomPadding.toDouble()),
-        child: AnimatedContainer(
-          alignment: Alignment.bottomCenter,
-          duration: const Duration(milliseconds: 300),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: (videoPlayerController.subtitle[0].isEmpty || settings.subtitleBackgroundColor == 0)
-                      ? Colors.transparent
-                      : Color(settings.subtitleBackgroundColor),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  [
-                    for (final line in videoPlayerController.subtitle)
-                      if (line.trim().isNotEmpty) line.trim(),
-                  ].join('\n'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: settings.subtitleSize.toDouble(),
-                    fontWeight:
-                        FontWeight.values[settings.subtitleWeight.toInt()],
-                    fontFamily: settings.subtitleFont,
-                    color: Color(settings.subtitleColor),
-                    shadows: [
-                      Shadow(offset: const Offset(-1.5, -1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(1.5, -1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(-1.5, 1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(1.5, 1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(-1.5, 0.0), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(1.5, 0.0), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(0.0, -1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(0.0, 1.5), blurRadius: 1.0, color: (settings.subtitleOutlineColor == 0) ? Colors.black : Color(settings.subtitleOutlineColor)),
-                      Shadow(offset: const Offset(1.0, 2.0), blurRadius: 4.0, color: Colors.black.withOpacity(0.85)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+    return Positioned.fill(
+      key: const ValueKey('subtitle_overlay_layer'),
+      child: IgnorePointer(
+        ignoring: true,
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxTextWidth = (constraints.maxWidth - 48).clamp(
+                120.0,
+                double.infinity,
+              );
+              return Stack(
+                children: [
+                  Obx(() {
+                    final bottomMargin = showControls.value
+                        ? 100.0
+                        : (24.0 + settings.subtitleBottomPadding.toDouble());
+                    return AnimatedPadding(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      padding: EdgeInsets.only(
+                        left: 24,
+                        right: 24,
+                        bottom: bottomMargin,
+                      ),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Obx(() {
+                          final lines = videoPlayerController.subtitle.toList();
+                          if (!settings.showSubtitle || lines.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return _buildSubtitleBox(lines, maxTextWidth);
+                        }),
+                      ),
+                    );
+                  }),
+                  Obx(() {
+                    final topMargin = showControls.value ? 64.0 : 18.0;
+                    return AnimatedPadding(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      padding: EdgeInsets.only(
+                        left: 24,
+                        right: 24,
+                        top: topMargin,
+                      ),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Obx(() {
+                          final lines =
+                              videoPlayerController.topSubtitle.toList();
+                          if (!settings.showSubtitle || lines.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return _buildSubtitleBox(lines, maxTextWidth);
+                        }),
+                      ),
+                    );
+                  }),
+                ],
+              );
+            },
           ),
         ),
-      );
-    });
+      ),
+    );
   }
 
   Widget _buildVideoOverlay() {
-    return Obx(() {
-      return Positioned.fill(
-        child: AnimatedOpacity(
+    return Positioned.fill(
+      child: Obx(() {
+        return AnimatedOpacity(
           opacity: showControls.value ? 1 : 0.0,
           duration: const Duration(milliseconds: 300),
           child: IgnorePointer(
             ignoring: !showControls.value,
             child: PlayerController(player: this),
           ),
-        ),
-      );
-    });
+        );
+      }),
+    );
   }
 
   var _volumeInterceptEventStream = false;

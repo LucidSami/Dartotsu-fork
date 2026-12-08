@@ -243,6 +243,7 @@ class MediaKitPlayer extends BaseVideoPlayer {
   }) async {
     _lastVideo = video;
     _lastEpisodeNumber = episodeNumber;
+    clearSubtitles();
     final url = await resolvePlaybackUrl(video, episodeNumber: episodeNumber);
 
     await VideoCacheManager().clearCache();
@@ -305,8 +306,10 @@ class MediaKitPlayer extends BaseVideoPlayer {
       );
 
   @override
-  Future<void> resetSubtitle() =>
-      videoController.player.setSubtitleTrack(SubtitleTrack.no());
+  Future<void> resetSubtitle() async {
+    clearSubtitles();
+    await videoController.player.setSubtitleTrack(SubtitleTrack.no());
+  }
 
   @override
   Future<void> setAudio(String audioUri, String language, bool isUri) =>
@@ -331,7 +334,9 @@ class MediaKitPlayer extends BaseVideoPlayer {
     videoController.player.stream.buffer.listen(bufferingTime.call);
     videoController.player.stream.completed.listen(isCompleted.call);
     videoController.player.stream.playing.listen(isPlaying.call);
-    videoController.player.stream.subtitle.listen(subtitle.call);
+    videoController.player.stream.subtitle.listen(
+      (lines) => updateSubtitleCues(lines),
+    );
     videoController.player.stream.rate.listen(currentSpeed.call);
 
     videoController.player.stream.tracks.listen((e) {

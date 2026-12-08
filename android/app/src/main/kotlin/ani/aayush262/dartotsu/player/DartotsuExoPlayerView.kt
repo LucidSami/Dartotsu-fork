@@ -24,6 +24,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -85,6 +86,8 @@ class DartotsuExoPlayerView(
 
     private val embeddedTextTracks = mutableMapOf<String, Pair<androidx.media3.common.TrackGroup, Int>>()
     private val embeddedAudioTracks = mutableMapOf<String, Pair<androidx.media3.common.TrackGroup, Int>>()
+    private var lastEmittedBottomLines: List<String> = emptyList()
+    private var lastEmittedTopLines: List<String> = emptyList()
 
     // Background 100% episode prefetcher + connectivity recovery state
     private var prefetchCancelled = AtomicBoolean(false)
@@ -262,6 +265,8 @@ class DartotsuExoPlayerView(
         }
         prefetchedPercent = 0f
         hadNetworkError = false
+        lastEmittedBottomLines = emptyList()
+        lastEmittedTopLines = emptyList()
 
         currentUrl = url
         currentHeaders = headers
@@ -441,10 +446,41 @@ class DartotsuExoPlayerView(
 
             override fun onCues(cueGroup: CueGroup) {
                 if (isDisposed) return
-                val lines = cueGroup.cues
-                    .mapNotNull { cue -> cue.text?.toString()?.trim() }
-                    .filter { it.isNotEmpty() }
-                eventSink?.success(mapOf("type" to "cues", "lines" to lines))
+                val bottomSet = LinkedHashSet<String>()
+                val topSet = LinkedHashSet<String>()
+
+                for (cue in cueGroup.cues) {
+                    val raw = cue.text?.toString() ?: continue
+                    if (raw.isBlank()) continue
+                    val isTopAligned =
+                        (cue.lineType == Cue.LINE_TYPE_FRACTION &&
+                            cue.line != Cue.DIMEN_UNSET &&
+                            cue.line < 0.35f) ||
+                            TOP_ALIGN_TAG_REGEX.containsMatchIn(raw)
+                    val cleaned = cleanCueLines(raw)
+                    if (cleaned.isEmpty()) continue
+                    val target = if (isTopAligned) topSet else bottomSet
+                    target.addAll(cleaned)
+                }
+
+                if (topSet.isNotEmpty() && bottomSet.isNotEmpty()) {
+                    bottomSet.removeAll(topSet)
+                }
+
+                val bottomLines = bottomSet.toList()
+                val topLines = topSet.toList()
+                if (bottomLines == lastEmittedBottomLines && topLines == lastEmittedTopLines) {
+                    return
+                }
+                lastEmittedBottomLines = bottomLines
+                lastEmittedTopLines = topLines
+                eventSink?.success(
+                    mapOf(
+                        "type" to "cues",
+                        "lines" to bottomLines,
+                        "topLines" to topLines,
+                    ),
+                )
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -779,7 +815,15 @@ class DartotsuExoPlayerView(
         selector.parameters = selector.buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
-        eventSink?.success(mapOf("type" to "cues", "lines" to emptyList<String>()))
+        lastEmittedBottomLines = emptyList()
+        lastEmittedTopLines = emptyList()
+        eventSink?.success(
+            mapOf(
+                "type" to "cues",
+                "lines" to emptyList<String>(),
+                "topLines" to emptyList<String>(),
+            ),
+        )
     }
 
     private fun selectAudio(uri: String, isUri: Boolean) {
@@ -1006,5 +1050,53 @@ class DartotsuExoPlayerView(
             lowerPath.endsWith(".mp4") || lowerPath.endsWith(".m4v") -> MimeTypes.VIDEO_MP4
             else -> null
         }
+    }
+
+    private fun cleanCueLines(raw: String): List<String> {
+        val withoutTags = raw
+            .replace(ASS_DRAWING_SPAN_REGEX, " ")
+            .replace(ASS_TAG_REGEX, "")
+            .replace(HTML_TAG_REGEX, "")
+            .replace(ESCAPED_NEWLINE_REGEX, "\n")
+            .replace(ESCAPED_HARD_SPACE_REGEX, " ")
+        val decoded = decodeHtmlEntities(withoutTags)
+        val out = ArrayList<String>()
+        for (part in decoded.split('\n', '\r')) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty()) continue
+            if (BARE_ASS_DRAWING_LINE_REGEX.matches(trimmed)) continue
+            out.add(trimmed)
+        }
+        return out
+    }
+
+    private fun decodeHtmlEntities(input: String): String {
+        if (!input.contains('&')) return input
+        return input
+            .replace("&nbsp;", " ")
+            .replace("&#160;", " ")
+            .replace("&quot;", "\"")
+            .replace("&#34;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    }
+
+    companion object {
+        private val TOP_ALIGN_TAG_REGEX = Regex("""\{[^}]*\\an[789](?=[\\}])""")
+        private val ASS_DRAWING_SPAN_REGEX = Regex(
+            """\{[^}]*\\p[1-9]\d*[^}]*\}.*?(?:\{[^}]*\\p0[^}]*\}|$)""",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+        private val ASS_TAG_REGEX = Regex("""\{[^}]*\}""")
+        private val HTML_TAG_REGEX = Regex("""<[^>]*>""")
+        private val ESCAPED_NEWLINE_REGEX = Regex("""\\[nN]""")
+        private val ESCAPED_HARD_SPACE_REGEX = Regex("""\\h""")
+        private val BARE_ASS_DRAWING_LINE_REGEX = Regex(
+            """^\s*m\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?(?:\s+[nmlbspc](?:\s+-?\d+(?:\.\d+)?)*)+\s*$""",
+            setOf(RegexOption.IGNORE_CASE),
+        )
     }
 }
