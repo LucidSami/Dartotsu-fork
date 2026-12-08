@@ -128,6 +128,10 @@ is_elf() {
   [ -f "$1" ] && [ ! -L "$1" ] && readelf -h "$1" >/dev/null 2>&1
 }
 
+has_needed() {
+  is_elf "$1" && readelf -d "$1" 2>/dev/null | grep -q '(NEEDED)'
+}
+
 collect_scan_targets() {
   echo "$BUNDLE_DIR/dartotsu"
   find "$LIB_DIR" -maxdepth 1 -type f -name '*.so*' ! -name 'libapp.so'
@@ -140,6 +144,10 @@ collect_scan_targets() {
   fi
 }
 
+# Create SONAME symlinks (e.g. libWPEWebKit-2.0.so.1 -> .1.11.7) before scanning
+# so the closure loop does not duplicate full shared libraries under symlink names.
+ldconfig -n "$LIB_DIR" || true
+
 # Fixed-point dependency closure: repeatedly scan ELF binaries/libraries until
 # no additional non-core shared libraries need to be copied into $LIB_DIR.
 while :; do
@@ -148,7 +156,8 @@ while :; do
     [ -e "$target" ] || continue
     while IFS= read -r line; do
       # Match "soname => /path/to/lib (0x...)"
-      soname="$(awk '{print $1}' <<< "$line")"
+      raw_soname="$(awk '{print $1}' <<< "$line")"
+      soname="$(basename "$raw_soname")"
       arrow="$(awk '{print $2}' <<< "$line")"
       src="$(awk '{print $3}' <<< "$line")"
       [ "$arrow" = "=>" ] || continue
@@ -185,20 +194,20 @@ fi
 patchelf --set-rpath '$ORIGIN/lib' "$BUNDLE_DIR/dartotsu"
 
 while IFS= read -r so; do
-  if is_elf "$so"; then
+  if has_needed "$so"; then
     patchelf --set-rpath '$ORIGIN' "$so"
   fi
 done < <(find "$LIB_DIR" -maxdepth 1 -type f -name '*.so*' ! -name 'libapp.so')
 
 if [ -d "$LIB_DIR/wpe-webkit-2.0" ]; then
   while IFS= read -r helper; do
-    if is_elf "$helper"; then
+    if has_needed "$helper"; then
       patchelf --set-rpath '$ORIGIN/..' "$helper"
     fi
   done < <(find "$LIB_DIR/wpe-webkit-2.0" -mindepth 1 -maxdepth 1 -type f)
 
   while IFS= read -r nested_helper; do
-    if is_elf "$nested_helper"; then
+    if has_needed "$nested_helper"; then
       patchelf --set-rpath '$ORIGIN/../..' "$nested_helper"
     fi
   done < <(find "$LIB_DIR/wpe-webkit-2.0" -mindepth 2 -maxdepth 2 -type f)
@@ -233,8 +242,8 @@ done < <(collect_scan_targets)
 
 wpe_ldd="$(env -u LD_LIBRARY_PATH ldd "$LIB_DIR/libWPEWebKit-2.0.so.1" 2>&1)"
 for bundled_dep in libjxl libharfbuzz-icu libenchant libhyphen libicui18n libicuuc; do
-  resolved_line="$(grep -E "^\s*${bundled_dep}" <<< "$wpe_ldd" | head -n 1 || true)"
-  if [ -z "$resolved_line" ] || ! grep -q "$LIB_DIR" <<< "$resolved_line"; then
+  resolved_line="$(grep -E "^[[:space:]]*${bundled_dep}" <<< "$wpe_ldd" | head -n 1 || true)"
+  if [ -z "$resolved_line" ] || ! grep -F -q "$LIB_DIR" <<< "$resolved_line"; then
     echo "Expected $bundled_dep in libWPEWebKit-2.0.so.1 to resolve from $LIB_DIR, got: $resolved_line" >&2
     exit 1
   fi
