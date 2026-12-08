@@ -44,16 +44,31 @@ class TorrServerControllerRust implements TorrServerController {
   static DynamicLibrary? _tryLoadLibrary() {
     if (_loadAttempted) return _cachedLib;
     _loadAttempted = true;
-    try {
-      if (Platform.isAndroid || Platform.isLinux) {
-        _cachedLib = DynamicLibrary.open('libdartotsu_torrent.so');
-      } else if (Platform.isWindows) {
-        _cachedLib = DynamicLibrary.open('dartotsu_torrent.dll');
-      }
-    } catch (_) {
-      _cachedLib = null;
+    final candidates = <String>[];
+    if (Platform.isAndroid) {
+      candidates.add('libdartotsu_torrent.so');
+    } else if (Platform.isLinux) {
+      candidates.add('libdartotsu_torrent.so');
+      try {
+        final exeDir = File(Platform.resolvedExecutable).parent.path;
+        candidates.add('$exeDir/lib/libdartotsu_torrent.so');
+      } catch (_) {}
+    } else if (Platform.isWindows) {
+      candidates.add('dartotsu_torrent.dll');
+      try {
+        final exeDir = File(Platform.resolvedExecutable).parent.path;
+        candidates.add('$exeDir${Platform.pathSeparator}dartotsu_torrent.dll');
+      } catch (_) {}
     }
-    return _cachedLib;
+
+    for (final path in candidates) {
+      try {
+        _cachedLib = DynamicLibrary.open(path);
+        return _cachedLib;
+      } catch (_) {}
+    }
+    _cachedLib = null;
+    return null;
   }
 
   /// Returns true when the bundled native Rust torrent library can be opened

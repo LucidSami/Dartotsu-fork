@@ -1,4 +1,6 @@
 import 'package:dartotsu/Functions/Extensions.dart';
+import 'package:dartotsu/Services/ServiceSwitcher.dart';
+import 'package:dartotsu/Widgets/LoadSvg.dart';
 import 'package:flutter/material.dart';
 
 import '../../../Widgets/CustomBottomDialog.dart';
@@ -10,20 +12,35 @@ class LoadingWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final service = context.currentService();
+    final theme = Theme.of(context).colorScheme;
     return Stack(
       clipBehavior: Clip.none,
       children: [
+        Positioned(
+          left: 34.0,
+          top: 36.statusBar(),
+          child: GestureDetector(
+            onTap: () => serviceSwitcher(context),
+            child: loadSvg(
+              service.iconPath,
+              width: 38.0,
+              height: 38.0,
+              color: theme.onSurface,
+            ),
+          ),
+        ),
         Container(
           padding: EdgeInsets.only(
-            left: 34.0,
-            right: 126.0,
-            top: 64.statusBar(),
+            left: 86.0,
+            right: 92.0,
+            top: 53.statusBar(),
           ),
           width: double.infinity,
           child: const LinearProgressIndicator(),
         ),
         Positioned(
-          right: 34,
+          right: 32,
           top: 36.statusBar(),
           child: GestureDetector(
             child: const SettingIconWidget(icon: Icons.settings),

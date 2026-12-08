@@ -83,6 +83,24 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Dartotsu-Android-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk Dartotsu-Android-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk Dartotsu-Android-x86_64.apk
+          python3 - <<'PY'
+          import zipfile
+          required = [
+              "lib/arm64-v8a/libdartotsu_torrent.so",
+              "lib/arm64-v8a/librhttp.so",
+              "lib/arm64-v8a/libisar.so",
+              "lib/arm64-v8a/libmpv.so",
+              "assets/flutter_assets/assets/runtime/anymex_runtime_host.apk",
+              "assets/flutter_assets/assets/runtime/ireaderAndroid-plugin.apk",
+              "assets/flutter_assets/assets/runtime/tsundokuAndroid-plugin.apk",
+          ]
+          with zipfile.ZipFile("Dartotsu-Android-arm64-v8a.apk") as zf:
+              names = set(zf.namelist())
+          missing = [item for item in required if item not in names]
+          if missing:
+              raise SystemExit(f"Missing required entries in ARM64 APK: {missing}")
+          print("Verified all required native libs and runtime APKs in Dartotsu-Android-arm64-v8a.apk")
+          PY
 
       - name: Build Android Universal Release APK
         run: |
@@ -108,7 +126,7 @@ jobs:
       - name: Install Linux build dependencies & libwpe
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm git curl wget jq zip unzip tar xz which perl pkgconf clang cmake ninja gtk3 libsecret wpewebkit libxkbcommon libepoxy wayland alsa-lib mpv webkit2gtk-4.1
+          pacman -S --noconfirm git curl wget jq zip unzip tar xz which perl pkgconf clang cmake ninja gtk3 libsecret wpewebkit libxkbcommon libepoxy wayland alsa-lib mpv webkit2gtk-4.1 patchelf xorg-server-xvfb
           echo "/usr/bin/core_perl" >> $GITHUB_PATH
           ln -sf /usr/bin/core_perl/shasum /usr/local/bin/shasum || true
           curl -fsSL https://wpewebkit.org/releases/libwpe-1.16.3.tar.xz -o /tmp/libwpe.tar.xz
@@ -161,8 +179,13 @@ jobs:
             echo "Could not locate Linux release bundle" >&2
             exit 1
           fi
-          if [ -d "$BUNDLE_DIR/lib" ]; then
-            ldconfig -n "$BUNDLE_DIR/lib" || true
+          bash scripts/package_linux_bundle.sh "$BUNDLE_DIR"
+          rc=0
+          LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 8 xvfb-run -a "$BUNDLE_DIR/dartotsu" > /tmp/dartotsu-smoke.log 2>&1 || rc=$?
+          cat /tmp/dartotsu-smoke.log || true
+          if [ "$rc" -eq 127 ] || [ "$rc" -eq 134 ] || [ "$rc" -eq 139 ] || grep -q "error while loading shared libraries" /tmp/dartotsu-smoke.log; then
+            echo "Linux launch smoke test failed (exit code $rc)" >&2
+            exit 1
           fi
           tar -czvf Dartotsu-Linux-x64.tar.gz -C "$BUNDLE_DIR" .
 
@@ -238,6 +261,31 @@ jobs:
           }
           if ($releaseDir) {
               Write-Host "Packaging Windows release from: $releaseDir"
+              $redistCandidates = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+              foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+                  $dest = Join-Path $releaseDir $dll
+                  if (-not (Test-Path $dest)) {
+                      $copied = $false
+                      foreach ($dir in $redistCandidates) {
+                          $src = Join-Path $dir.FullName $dll
+                          if (Test-Path $src) {
+                              Copy-Item $src $dest -Force
+                              $copied = $true
+                              break
+                          }
+                      }
+                      if (-not $copied -and (Test-Path "C:\Windows\System32\$dll")) {
+                          Copy-Item "C:\Windows\System32\$dll" $dest -Force
+                      }
+                  }
+              }
+              foreach ($req in @("dartotsu.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets")) {
+                  $reqPath = Join-Path $releaseDir $req
+                  if (-not (Test-Path $reqPath)) {
+                      Write-Error "Missing required Windows bundle file: $reqPath"
+                      exit 1
+                  }
+              }
               Compress-Archive -Path "$releaseDir\*" -DestinationPath Dartotsu-Windows-x64.zip -Force
           } else {
               Write-Error "Could not find Windows Release directory"
@@ -324,6 +372,17 @@ jobs:
 
       - name: Package iOS Runner
         run: |
+          for req in \
+            "build/ios/iphoneos/Runner.app/Runner" \
+            "build/ios/iphoneos/Runner.app/Frameworks/App.framework" \
+            "build/ios/iphoneos/Runner.app/Frameworks/Flutter.framework" \
+            "build/ios/iphoneos/Runner.app/Frameworks/dartotsu_extension_bridge.framework"
+          do
+            if [ ! -e "$req" ]; then
+              echo "Missing required iOS bundle artifact: $req" >&2
+              exit 1
+            fi
+          done
           mkdir -p dist-ios/Payload
           ditto build/ios/iphoneos/Runner.app dist-ios/Payload/Runner.app
           cd dist-ios
@@ -405,6 +464,19 @@ jobs:
             echo "Could not locate built .app bundle" >&2
             exit 1
           fi
+          if ! find "$APP_PATH/Contents/MacOS" -maxdepth 1 -type f -perm -111 | grep -q .; then
+            echo "Missing executable inside $APP_PATH/Contents/MacOS" >&2
+            exit 1
+          fi
+          for req in \
+            "$APP_PATH/Contents/Frameworks/App.framework" \
+            "$APP_PATH/Contents/Frameworks/FlutterMacOS.framework"
+          do
+            if [ ! -e "$req" ]; then
+              echo "Missing required macOS framework: $req" >&2
+              exit 1
+            fi
+          done
           mkdir -p dmg_staging
           ditto "$APP_PATH" "dmg_staging/$(basename "$APP_PATH")"
           ln -s /Applications dmg_staging/Applications

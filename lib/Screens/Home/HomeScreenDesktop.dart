@@ -74,6 +74,7 @@ class HomeScreenDesktopState extends State<HomeScreenDesktop> {
                 fit: StackFit.expand,
                 children: [
                   if (!themeNotifier.useGlassMode) _buildBackgroundImage,
+                  _buildAvatar,
                   _buildUserInfo,
                   _buildCards,
                 ],
@@ -119,6 +120,25 @@ class HomeScreenDesktopState extends State<HomeScreenDesktop> {
     );
   }
 
+  Widget get _buildAvatar {
+    return Positioned(
+      left: Directionality.of(context) == TextDirection.rtl ? 32 : null,
+      right: Directionality.of(context) == TextDirection.ltr ? 32 : null,
+      top: 36.statusBar(),
+      child: GestureDetector(
+        onTap: () =>
+            showCustomBottomDialog(context, const SettingsBottomSheet()),
+        child: const SettingIconWidget(icon: Icons.settings),
+      ).animate(effects: [
+        const SlideEffect(
+          begin: Offset(0, 1),
+          end: Offset.zero,
+          duration: Duration(milliseconds: 200),
+        )
+      ]),
+    );
+  }
+
   Widget get _buildUserInfo {
     return Positioned(
       top: 36.statusBar(),
@@ -126,6 +146,16 @@ class HomeScreenDesktopState extends State<HomeScreenDesktop> {
       right: 16.0,
       child: Row(
         children: [
+          GestureDetector(
+            onTap: () => serviceSwitcher(context),
+            child: loadSvg(
+              service.iconPath,
+              width: 38.0,
+              height: 38.0,
+              color: theme.onSurface,
+            ),
+          ),
+          const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

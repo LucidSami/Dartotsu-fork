@@ -26,6 +26,7 @@
         android:banner="@mipmap/ic_banner_foreground"
         android:icon="@mipmap/ic_launcher"
         android:label="Dartotsu"
+        android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"

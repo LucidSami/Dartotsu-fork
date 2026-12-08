@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../Services/ServiceSwitcher.dart';
 import '../../Theme/LanguageSwitcher.dart';
+import '../Home/Widgets/ServiceSwitcherBar.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,31 +24,41 @@ class LoginScreenState extends State<LoginScreen> {
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const SizedBox(height: 64),
-            Text(
-              getString.appName,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w100,
-                fontSize: 64,
-                color: theme.primary,
-              ),
+      body: Stack(
+        children: [
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 64),
+                Text(
+                  getString.appName,
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontWeight: FontWeight.w100,
+                    fontSize: 64,
+                    color: theme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  getString.appTagline,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14),
+                ),
+                const SizedBox(height: 38),
+                _buildLoginButton(context),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              getString.appTagline,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 38),
-            _buildLoginButton(context),
-          ],
-        ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ServiceSwitcherBar(title: getString.home.toUpperCase()),
+          ),
+        ],
       ),
     );
   }
