@@ -369,7 +369,7 @@ jobs:
 
       - name: Enable macOS Desktop & install dependencies
         run: |
-          flutter config --enable-macos-desktop
+          flutter config --enable-macos-desktop --no-enable-swift-package-manager
           flutter precache --macos
           flutter pub get
 
