@@ -415,14 +415,14 @@ class MediaPlayerState extends State<MediaPlayer>
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
+              child: const Padding(
+                padding: EdgeInsets.symmetric(
                   horizontal: 8.0,
                   vertical: 4.0,
                 ),
                 child: Text(
-                  '${videoPlayerController.currentSpeed.value}x ',
-                  style: const TextStyle(
+                  '2x',
+                  style: TextStyle(
                     color: Colors.white,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -441,8 +441,8 @@ class MediaPlayerState extends State<MediaPlayer>
             onPanUpdate: (_) => _onMouseMoved(),
             onDoubleTapDown: (t) => _handleDoubleTap(t),
             onLongPressStart: _handleLongPressStart,
-            onLongPressMoveUpdate: _handleLongPressMove,
             onLongPressEnd: _handleLongPressEnd,
+            onLongPressCancel: _handleLongPressCancel,
             onVerticalDragUpdate: (e) async {
               if (isControlsLocked.value) return;
               final delta = e.delta.dy;
@@ -713,31 +713,29 @@ class MediaPlayerState extends State<MediaPlayer>
   }
 
   double initialSpeed = 1.0;
-  double currentSpeed = 2.0;
-  Offset? longPressStartPosition;
   RxBool isLongPress = false.obs;
 
   void _handleLongPressStart(LongPressStartDetails details) {
+    if (isControlsLocked.value) return;
+    if (!isLongPress.value) {
+      initialSpeed = videoPlayerController.currentSpeed.value;
+    }
     isLongPress.value = true;
-    initialSpeed = videoPlayerController.currentSpeed.value;
-    currentSpeed = initialSpeed * 2.0;
-    longPressStartPosition = details.localPosition;
-    videoPlayerController.setRate(currentSpeed);
+    videoPlayerController.setRate(2.0);
   }
 
-  void _handleLongPressMove(LongPressMoveUpdateDetails details) {
-    if (longPressStartPosition == null) return;
-    final double deltaX = details.localPosition.dx - longPressStartPosition!.dx;
-    const double sensitivity = 0.04;
-    currentSpeed = (2.0 + deltaX * sensitivity).clamp(0.25, 16.0);
-    currentSpeed = double.parse(currentSpeed.toStringAsFixed(2));
-    videoPlayerController.setRate(currentSpeed);
+  void _restoreLongPressSpeed() {
+    if (!isLongPress.value) return;
+    isLongPress.value = false;
+    videoPlayerController.setRate(initialSpeed);
   }
 
   void _handleLongPressEnd(LongPressEndDetails details) {
-    videoPlayerController.setRate(initialSpeed);
-    longPressStartPosition = null;
-    isLongPress.value = false;
+    _restoreLongPressSpeed();
+  }
+
+  void _handleLongPressCancel() {
+    _restoreLongPressSpeed();
   }
 
   void _skipSegments(SkipDirection direction) {
