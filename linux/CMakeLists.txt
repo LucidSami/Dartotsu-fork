@@ -1,5 +1,6 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.13)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
@@ -74,6 +75,14 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 include(flutter/generated_plugins.cmake)
+if(TARGET flutter_inappwebview_linux_plugin)
+  target_compile_definitions(flutter_inappwebview_linux_plugin PRIVATE
+    WPE_SETTING_DISABLE_ANIMATIONS="/wpe-platform/disable-animations"
+  )
+  target_compile_options(flutter_inappwebview_linux_plugin PRIVATE
+    -Wno-macro-redefined
+  )
+endif()
 
 
 # === Installation ===
@@ -109,9 +118,11 @@ endforeach(bundled_library)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
-install(DIRECTORY "${NATIVE_ASSETS_DIR}"
-   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-   COMPONENT Runtime)
+if(EXISTS "${NATIVE_ASSETS_DIR}")
+  install(DIRECTORY "${NATIVE_ASSETS_DIR}"
+     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+     COMPONENT Runtime)
+endif()
 
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.

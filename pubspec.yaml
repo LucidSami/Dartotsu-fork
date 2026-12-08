@@ -59,17 +59,17 @@ dependencies:
 
   media_kit:
     git:
-      url: https://github.com/Predidit/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./media_kit
   media_kit_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./media_kit_video
   media_kit_libs_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/universal/media_kit_libs_video
 
@@ -124,48 +124,54 @@ dev_dependencies:
 dependency_overrides:
   media_kit:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./media_kit
   media_kit_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./media_kit_video
   media_kit_libs_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/universal/media_kit_libs_video
   media_kit_libs_linux:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/linux/media_kit_libs_linux
   media_kit_libs_ios_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/ios/media_kit_libs_ios_video
   media_kit_libs_android_video:
     git:
-      url: https://github.com/media-kit/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/android/media_kit_libs_android_video
   media_kit_libs_windows_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/windows/media_kit_libs_windows_video
   media_kit_libs_macos_video:
     git:
-      url: https://github.com/aayush2622/media-kit.git
+      url: https://github.com/RyanYuuki/media-kit.git
       ref: main
       path: ./libs/macos/media_kit_libs_macos_video
+  media_kit_libs_ohos:
+    git:
+      url: https://github.com/RyanYuuki/media-kit.git
+      ref: main
+      path: ./libs/ohos/media_kit_libs_ohos
 
   collection: ^1.19.1
   html: 0.15.6
   file_picker: ^12.0.0
+  wakelock_plus: ^1.7.0
   flutter_inappwebview:
     git:
       url: https://github.com/roshancodespace/flutter_inappwebview.git

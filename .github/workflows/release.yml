@@ -20,6 +20,9 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+
 jobs:
   # ==========================================
   # 1. ANDROID BUILD (APK)
@@ -48,7 +51,7 @@ jobs:
       - name: Set up Rust & Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
       - name: Install system build dependencies
         run: |
@@ -74,17 +77,17 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Build Android Split-ABI Release APKs
+        run: |
+          flutter build apk --release --split-per-abi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Dartotsu-Android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk Dartotsu-Android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk Dartotsu-Android-x86_64.apk
+
       - name: Build Android Universal Release APK
-        run: flutter build apk --release
-
-      - name: Package Universal APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk Dartotsu-Android-universal.apk
-
-      - name: Build Android ARM64 Release APK
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: Package ARM64 APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk Dartotsu-Android-arm64.apk
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk Dartotsu-Android-universal.apk
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
@@ -102,13 +105,20 @@ jobs:
     container:
       image: archlinux:base-devel
     steps:
-      - name: Mark workspace safe for git
-        run: git config --global --add safe.directory '*'
-
-      - name: Install Linux build dependencies
+      - name: Install Linux build dependencies & libwpe
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm git curl jq zip unzip tar xz which clang cmake ninja gtk3 libsecret wpewebkit wpebackend-fdo libepoxy wayland alsa-lib mpv webkit2gtk-4.1
+          pacman -S --noconfirm git curl wget jq zip unzip tar xz which perl pkgconf clang cmake ninja gtk3 libsecret wpewebkit libxkbcommon libepoxy wayland alsa-lib mpv webkit2gtk-4.1
+          echo "/usr/bin/core_perl" >> $GITHUB_PATH
+          ln -sf /usr/bin/core_perl/shasum /usr/local/bin/shasum || true
+          curl -fsSL https://wpewebkit.org/releases/libwpe-1.16.3.tar.xz -o /tmp/libwpe.tar.xz
+          mkdir -p /tmp/libwpe
+          tar -xJf /tmp/libwpe.tar.xz -C /tmp/libwpe --strip-components=1
+          cmake -S /tmp/libwpe -B /tmp/libwpe/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          ninja -C /tmp/libwpe/build install
+          ldconfig
+          rm -rf /tmp/libwpe /tmp/libwpe.tar.xz
+          git config --global --add safe.directory '*'
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -142,14 +152,19 @@ jobs:
 
       - name: Package Linux Bundle
         run: |
+          BUNDLE_DIR=""
           if [ -d "build/linux/x64/release/bundle" ]; then
-            tar -czvf Dartotsu-Linux-x64.tar.gz -C build/linux/x64/release/bundle .
+            BUNDLE_DIR="build/linux/x64/release/bundle"
           elif [ -d "build/linux/release/bundle" ]; then
-            tar -czvf Dartotsu-Linux-x64.tar.gz -C build/linux/release/bundle .
+            BUNDLE_DIR="build/linux/release/bundle"
           else
             echo "Could not locate Linux release bundle" >&2
             exit 1
           fi
+          if [ -d "$BUNDLE_DIR/lib" ]; then
+            ldconfig -n "$BUNDLE_DIR/lib" || true
+          fi
+          tar -czvf Dartotsu-Linux-x64.tar.gz -C "$BUNDLE_DIR" .
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
@@ -165,6 +180,13 @@ jobs:
     name: Build Windows Desktop
     runs-on: windows-latest
     steps:
+      - name: Enable Git longpaths
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          git config --system core.longpaths true 2>$null
+          exit 0
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -270,12 +292,25 @@ jobs:
           flutter precache --ios
           flutter pub get
 
-      - name: Prepare iOS Native Bridge & TorrServer Runtimes
+      - name: Prepare iOS Native Bridge, TorrServer, QuickJS & MPV Runtimes
         run: |
           sh packages/dartotsu_extension_bridge/ios/PrepareEmbeddedRuntime.sh
           sh packages/dartotsu_extension_bridge/ios/PrepareTorrServerRuntime.sh
-          if [ -f "ios/.symlinks/plugins/flutter_qjs/cxx/prebuild.sh" ]; then
-            (cd ios/.symlinks/plugins/flutter_qjs/ios && sh ../cxx/prebuild.sh)
+          QJS_DIR="ios/.symlinks/plugins/flutter_qjs"
+          if [ -d "$QJS_DIR/cxx/quickjs" ]; then
+            rm -rf "$QJS_DIR/ios/cxx"
+            mkdir -p "$QJS_DIR/ios/cxx"
+            sed 's/#include "quickjs\/quickjs.h"/#include "quickjs.h"/g' "$QJS_DIR/cxx/ffi.h" > "$QJS_DIR/ios/cxx/ffi.h"
+            cp "$QJS_DIR/cxx/ffi.cpp" "$QJS_DIR/ios/cxx/ffi.cpp"
+            cp -r "$QJS_DIR/cxx/quickjs/"* "$QJS_DIR/ios/cxx/"
+            QJS_VER="$(tr -d '\r\n' < "$QJS_DIR/cxx/quickjs/VERSION")"
+            {
+              printf '#define CONFIG_VERSION "%s"\n#define DUMP_LEAKS 1\n' "$QJS_VER"
+              cat "$QJS_DIR/cxx/quickjs/quickjs.c"
+            } > "$QJS_DIR/ios/cxx/quickjs.c"
+          fi
+          if [ -f "ios/.symlinks/plugins/media_kit_libs_ios_video/ios/Makefile" ]; then
+            (cd ios/.symlinks/plugins/media_kit_libs_ios_video/ios && make)
           fi
 
       - name: Install iOS CocoaPods
@@ -290,9 +325,9 @@ jobs:
       - name: Package iOS Runner
         run: |
           mkdir -p dist-ios/Payload
-          cp -r build/ios/iphoneos/Runner.app dist-ios/Payload/
+          ditto build/ios/iphoneos/Runner.app dist-ios/Payload/Runner.app
           cd dist-ios
-          zip -r ../Dartotsu-iOS-unsigned.ipa Payload
+          zip -qry ../Dartotsu-iOS-unsigned.ipa Payload
           cd ..
 
       - name: Upload iOS Artifact
@@ -338,11 +373,27 @@ jobs:
           flutter precache --macos
           flutter pub get
 
-      - name: Prepare macOS plugin prebuilds
+      - name: Prepare macOS QuickJS & MPV Runtimes and CocoaPods
         run: |
-          if [ -f "macos/Flutter/ephemeral/.symlinks/plugins/flutter_qjs/cxx/prebuild.sh" ]; then
-            (cd macos/Flutter/ephemeral/.symlinks/plugins/flutter_qjs/macos && sh ../cxx/prebuild.sh)
+          QJS_DIR="macos/Flutter/ephemeral/.symlinks/plugins/flutter_qjs"
+          if [ -d "$QJS_DIR/cxx/quickjs" ]; then
+            rm -rf "$QJS_DIR/macos/cxx"
+            mkdir -p "$QJS_DIR/macos/cxx"
+            sed 's/#include "quickjs\/quickjs.h"/#include "quickjs.h"/g' "$QJS_DIR/cxx/ffi.h" > "$QJS_DIR/macos/cxx/ffi.h"
+            cp "$QJS_DIR/cxx/ffi.cpp" "$QJS_DIR/macos/cxx/ffi.cpp"
+            cp -r "$QJS_DIR/cxx/quickjs/"* "$QJS_DIR/macos/cxx/"
+            QJS_VER="$(tr -d '\r\n' < "$QJS_DIR/cxx/quickjs/VERSION")"
+            {
+              printf '#define CONFIG_VERSION "%s"\n#define DUMP_LEAKS 1\n' "$QJS_VER"
+              cat "$QJS_DIR/cxx/quickjs/quickjs.c"
+            } > "$QJS_DIR/macos/cxx/quickjs.c"
           fi
+          if [ -f "macos/Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_video/macos/Makefile" ]; then
+            (cd macos/Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_video/macos && make)
+          fi
+          cd macos
+          pod install --repo-update || pod install
+          cd ..
 
       - name: Build macOS Release
         run: flutter build macos --release
@@ -354,13 +405,15 @@ jobs:
             echo "Could not locate built .app bundle" >&2
             exit 1
           fi
-          if hdiutil create -volname "Dartotsu" -srcfolder "$APP_PATH" -ov -format UDZO Dartotsu-macOS-universal.dmg; then
+          mkdir -p dmg_staging
+          ditto "$APP_PATH" "dmg_staging/$(basename "$APP_PATH")"
+          ln -s /Applications dmg_staging/Applications
+          if hdiutil create -volname "Dartotsu" -srcfolder dmg_staging -ov -format UDZO Dartotsu-macOS-universal.dmg; then
             echo "Created Dartotsu-macOS-universal.dmg"
           else
-            APP_DIR="$(dirname "$APP_PATH")"
-            APP_NAME="$(basename "$APP_PATH")"
-            (cd "$APP_DIR" && zip -r "$OLDPWD/Dartotsu-macOS-universal.zip" "$APP_NAME")
+            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Dartotsu-macOS-universal.zip
           fi
+          rm -rf dmg_staging
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v4
