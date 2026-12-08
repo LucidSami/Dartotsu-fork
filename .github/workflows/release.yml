@@ -79,14 +79,14 @@ jobs:
 
       - name: Build Android Split-ABI Release APKs
         run: |
-          flutter build apk --release --split-per-abi
+          flutter build apk --release --split-per-abi --split-debug-info=build/app/outputs/symbols
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Dartotsu-Android-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk Dartotsu-Android-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk Dartotsu-Android-x86_64.apk
 
       - name: Build Android Universal Release APK
         run: |
-          flutter build apk --release
+          flutter build apk --release --split-debug-info=build/app/outputs/symbols
           cp build/app/outputs/flutter-apk/app-release.apk Dartotsu-Android-universal.apk
 
       - name: Upload Android Artifacts

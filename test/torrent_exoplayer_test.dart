@@ -1,6 +1,7 @@
 import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/Models/TorrentInfo.dart';
 import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/RestClient.dart';
 import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/TorrServerAddon.dart';
+import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/TorrServerControllerRust.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -80,6 +81,14 @@ void main() {
       expect(uri.queryParameters['link'], equals('deadbeef'));
       expect(uri.queryParameters['index'], equals('3'));
       expect(uri.queryParameters.containsKey('play'), isTrue);
+    });
+
+    test('TorrServerControllerRust reports clean initial state and safe availability check', () {
+      expect(TorrServerControllerRust.isAvailable, isA<bool>());
+      final controller = TorrServerControllerRust();
+      expect(controller.isRunning, isFalse);
+      expect(controller.baseUrl, isNull);
+      expect(controller.port, isNull);
     });
   });
 }

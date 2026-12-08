@@ -19,6 +19,7 @@ import 'Models/TorrentInfo.dart';
 import 'Models/TorrServerSettings.dart';
 import 'TorrServerController.dart';
 import 'TorrServerControllerIos.dart';
+import 'TorrServerControllerRust.dart';
 import 'TorrServerControllerSubprocess.dart';
 
 /// Downloads and installs the TorrServer binary for Windows, Linux, macOS,
@@ -207,11 +208,15 @@ class TorrServerAddon extends Addon {
     cancelScheduledStop();
     final controller = _controller ??= Platform.isIOS
         ? TorrServerControllerIos()
-        : TorrServerControllerSubprocess();
+        : TorrServerControllerRust.isAvailable
+            ? TorrServerControllerRust()
+            : TorrServerControllerSubprocess();
 
     if (!controller.isRunning) {
       await controller.start(
-        customBinaryPath: await binaryPath,
+        customBinaryPath: controller is TorrServerControllerSubprocess
+            ? await binaryPath
+            : null,
         settings: exoPlayerSettings,
       );
     }
@@ -537,7 +542,6 @@ class TorrServerAddon extends Addon {
 
     final candidateAssets = <String>[
       "assets/runtime/$_archiveName",
-      "assets/runtime/torrserver-android-arm64.zip",
     ];
 
     for (final assetPath in candidateAssets) {

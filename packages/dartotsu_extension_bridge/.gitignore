@@ -31,3 +31,6 @@ migrate_working_dir/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
+rust_torrent/target/
+cargokit/build_tool/.dart_tool/
+cargokit/build_tool/build/

@@ -43,6 +43,13 @@ configurations.configureEach {
     exclude(group = "org.json", module = "json")
 }
 
+apply(from = "../cargokit/gradle/plugin.gradle")
+
+extensions.getByName("cargokit").withGroovyBuilder {
+    setProperty("manifestDir", "../rust_torrent")
+    setProperty("libname", "dartotsu_torrent")
+}
+
 dependencies {
     compileOnly("io.flutter:flutter_embedding_debug:1.0.0-ef0cd000916d64fa0c5d09cc809fa7ad244a5767")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
