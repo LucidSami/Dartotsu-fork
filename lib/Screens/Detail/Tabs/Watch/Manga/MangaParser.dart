@@ -13,8 +13,10 @@ class MangaParser extends BaseParser {
   var unModifiedChapterList = Rxn<List<DEpisode>>(null);
   var chapterList = Rxn<List<DEpisode>>(null);
   var dataLoaded = false.obs;
+  Media? currentMedia;
 
   void init(Media mediaData) async {
+    currentMedia = mediaData;
     viewType.value = mediaData.settings.viewType;
     reversed.value = mediaData.settings.isReverse;
   }
@@ -75,6 +77,7 @@ class MangaParser extends BaseParser {
 
   @override
   Future<void> searchMedia(source, mediaData, {onFinish}) async {
+    currentMedia = mediaData;
     clearMediaContent();
     super.searchMedia(
       source,
@@ -107,11 +110,19 @@ class MangaParser extends BaseParser {
             artist: media.artist,
             description: media.description,
             genre: media.genre,
+            memo: media.memo,
           );
           m = await source.methods.getDetail(fixedMedia);
         } catch (_) {}
       }
       if (m == null) {
+        if (usedCachedShowResponse && currentMedia != null) {
+          debugPrint(
+            'getDetail failed for cached manga/novel match; clearing stale ShowResponse and re-searching',
+          );
+          clearResponseCache(source, currentMedia!);
+          return;
+        }
         debugPrint("$e\n$c");
         error.value = ParserError(ErrorType.NoResult, e.toString());
         chapterList.value = <DEpisode>[];
@@ -122,6 +133,13 @@ class MangaParser extends BaseParser {
     dataLoaded.value = true;
 
     if (m.episodes == null || m.episodes!.isEmpty) {
+      if (usedCachedShowResponse && currentMedia != null) {
+        debugPrint(
+          'Empty chapters for cached match; clearing stale ShowResponse and re-searching',
+        );
+        clearResponseCache(source, currentMedia!);
+        return;
+      }
       chapterList.value = <DEpisode>[];
       error.value = ParserError(ErrorType.NoResult, "No chapters available");
       return;
@@ -139,7 +157,8 @@ class MangaParser extends BaseParser {
 
     var uniqueScanlators = {
       for (var element in chapterList.value!)
-        if (element.scanlator != null) element.scanlator!,
+        if (element.scanlator != null && element.scanlator!.trim().isNotEmpty)
+          element.scanlator!.trim(),
     };
 
     scanlator.value = uniqueScanlators.toList();

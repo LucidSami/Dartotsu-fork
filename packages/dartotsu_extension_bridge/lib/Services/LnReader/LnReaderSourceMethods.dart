@@ -213,7 +213,7 @@ const require = (package) => {
 };
 ''');
 
-    runtime.evaluate('''
+    final evalRes = runtime.evaluate('''
 $code
 var pluginInstance = module.exports.default || module.exports || exports.default || exports;
 if (typeof pluginInstance === 'function') {
@@ -224,6 +224,11 @@ if (typeof pluginInstance === 'function') {
 globalThis.extension = pluginInstance;
 var extension = pluginInstance;
 ''');
+    if (evalRes.isError) {
+      throw Exception(
+        'Failed to initialize LNReader plugin ${source.name}: ${evalRes.stringResult}',
+      );
+    }
 
     _runtime = runtime;
   }
@@ -232,9 +237,24 @@ var extension = pluginInstance;
 
   Future<dynamic> _callAsync(String expr) async {
     await _ensureInit();
-    final promised = await _runtime!.handlePromise(
-      await _runtime!.evaluateAsync('jsonStringify(() => extension.$expr)'),
+    final asyncResult = await _runtime!.evaluateAsync(
+      'jsonStringify(() => extension.$expr)',
     );
+    if (asyncResult.isError) {
+      throw Exception(
+        'LNReader JS async call failed ($expr): ${asyncResult.stringResult}',
+      );
+    }
+    final promised = await _runtime!.handlePromise(asyncResult);
+    if (promised.isError) {
+      throw Exception(
+        'LNReader promise rejected ($expr): ${promised.stringResult}',
+      );
+    }
+    if (promised.stringResult.isEmpty ||
+        promised.stringResult == 'undefined') {
+      return null;
+    }
     return jsonDecode(promised.stringResult);
   }
 
@@ -242,6 +262,11 @@ var extension = pluginInstance;
     if (_runtime == null) return fallback;
     try {
       final res = _runtime!.evaluate('JSON.stringify(extension.$expr)');
+      if (res.isError ||
+          res.stringResult.isEmpty ||
+          res.stringResult == 'undefined') {
+        return fallback;
+      }
       return jsonDecode(res.stringResult) as T;
     } catch (_) {
       return fallback;
@@ -318,41 +343,59 @@ var extension = pluginInstance;
 
   @override
   Future<DMedia> getDetail(DMedia media) async {
+    final novelRaw = await _callAsync('parseNovel(${jsonEncode(media.url)})');
     final novel = SourceNovel.fromJson(
-      Map<String, dynamic>.from(
-        await _callAsync('parseNovel(${jsonEncode(media.url)})'),
-      ),
+      novelRaw is Map
+          ? Map<String, dynamic>.from(novelRaw)
+          : <String, dynamic>{},
+      fallbackPath: media.url,
     );
+    final effectivePath =
+        novel.path.isNotEmpty ? novel.path : (media.url ?? '');
 
     var chapters = novel.chapters ?? const <ChapterItem>[];
 
-    // Paginated chapter lists: the real LNReader app loops parsePage(path, page)
-    // for page = 1 .. totalPages. Our SourceNovel now exposes totalPages.
+    // Paginated chapter lists: batch parsePage(path, page) up to 200 pages
+    // (5 pages concurrently per batch).
     final int totalPages = novel.totalPages.clamp(1, 200);
     if (totalPages > 1 || chapters.isEmpty) {
       final allChapters = <ChapterItem>[...chapters];
       final seenPaths = <String>{
         for (final c in chapters) c.path,
       };
-      for (int page = 1; page <= totalPages; page++) {
-        if (page == 1 && chapters.isNotEmpty) continue;
-        try {
-          final pageRaw = await _callAsync(
-            'parsePage(${jsonEncode(novel.path)}, "$page")',
-          );
-          final pageChapters = SourcePage.fromJson(
-            Map<String, dynamic>.from(pageRaw),
-          ).chapters;
+      final pendingPages = <int>[
+        for (int page = 1; page <= totalPages; page++)
+          if (!(page == 1 && chapters.isNotEmpty)) page,
+      ];
+
+      for (int i = 0; i < pendingPages.length; i += 5) {
+        final batch = pendingPages.skip(i).take(5).toList();
+        final batchResults = await Future.wait(
+          batch.map((page) async {
+            try {
+              final pageRaw = await _callAsync(
+                'parsePage(${jsonEncode(effectivePath)}, "$page")',
+              );
+              if (pageRaw is! Map) return const <ChapterItem>[];
+              return SourcePage.fromJson(
+                Map<String, dynamic>.from(pageRaw),
+              ).chapters;
+            } catch (e) {
+              Logger.log('LNReader parsePage($page) failed: $e');
+              return const <ChapterItem>[];
+            }
+          }),
+        );
+        var batchAdded = 0;
+        for (final pageChapters in batchResults) {
           for (final c in pageChapters) {
             if (seenPaths.add(c.path)) {
               allChapters.add(c);
+              batchAdded++;
             }
           }
-          if (pageChapters.isEmpty) break;
-        } catch (e) {
-          Logger.log('LNReader parsePage($page) failed: $e');
-          if (page == 1 && allChapters.isEmpty) break;
         }
+        if (batchAdded == 0) break;
       }
       chapters = allChapters;
     }
@@ -379,7 +422,7 @@ var extension = pluginInstance;
 
     return DMedia(
       title: novel.name.isNotEmpty ? novel.name : media.title,
-      url: novel.path,
+      url: effectivePath,
       cover: _resolveCoverUrl(novel.cover ?? media.cover),
       description: novel.summary,
       author: novel.author,
@@ -406,12 +449,20 @@ var extension = pluginInstance;
   Future<String?> getNovelContent(DEpisode episode) async {
     try {
       await _ensureInit();
-      final res = await _runtime!.handlePromise(
-        await _runtime!.evaluateAsync(
-          'jsonStringify(() => extension.parseChapter('
-          '${jsonEncode(episode.url ?? '')}))',
-        ),
+      final asyncRes = await _runtime!.evaluateAsync(
+        'jsonStringify(() => extension.parseChapter('
+        '${jsonEncode(episode.url ?? '')}))',
       );
+      if (asyncRes.isError) {
+        throw Exception('LNReader parseChapter async error: ${asyncRes.stringResult}');
+      }
+      final res = await _runtime!.handlePromise(asyncRes);
+      if (res.isError) {
+        throw Exception('LNReader parseChapter promise error: ${res.stringResult}');
+      }
+      if (res.stringResult.isEmpty || res.stringResult == 'undefined') {
+        return null;
+      }
       final decoded = jsonDecode(res.stringResult);
       return decoded is String ? decoded : decoded?.toString();
     } catch (e) {

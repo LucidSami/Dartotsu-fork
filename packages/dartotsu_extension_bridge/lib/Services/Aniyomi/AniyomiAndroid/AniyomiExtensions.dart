@@ -336,7 +336,7 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         } catch (_) {}
 
         final baseDir = await DartotsuExtensionBridge.context.getDirectory(
-          subPath: 'bridge/aniyomi-extensions/${type.toString()}',
+          subPath: 'bridge/aniyomi-extensions/${type.name}/exts',
           useSystemPath: false,
           useCustomPath: true,
         );
@@ -488,9 +488,21 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
   Future<List<Source>> _loadInstalled(String method, ItemType type) async {
     try {
+      String privatePath = "";
+      try {
+        final extDir = await DartotsuExtensionBridge.context.getDirectory(
+          subPath: 'bridge/aniyomi-extensions/${type.name}',
+          useSystemPath: false,
+          useCustomPath: true,
+        );
+        if (extDir != null && await extDir.exists()) {
+          privatePath = extDir.path;
+        }
+      } catch (_) {}
+
       final result = await platform.invokeMethod(
         method,
-        "",
+        privatePath,
       );
 
       if (result == null) return [];

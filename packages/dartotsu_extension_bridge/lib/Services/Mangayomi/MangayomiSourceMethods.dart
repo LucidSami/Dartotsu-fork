@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../Extensions/SourceMethods.dart';
@@ -124,20 +126,19 @@ class MangayomiSourceMethods implements SourceMethods {
 
   @override
   Future<Pages> search(String query, int page, List<dynamic> filters) async {
-    List<dynamic> activeFilters = filters;
-    if (filters.isNotEmpty && filters.first is Map) {
-      try {
-        final filterList = getExtensionService(source).getFilterList();
-        _applyMangayomiFilters(filterList.filters, filters);
-        activeFilters = filterList.filters;
-      } catch (e) {
-        Logger.log('MangayomiSourceMethods apply filters error: $e');
-      }
-    }
-
     final service = getExtensionService(source);
     final MPages data;
     try {
+      List<dynamic> activeFilters = filters;
+      if (filters.isNotEmpty && filters.first is Map) {
+        try {
+          final filterList = service.getFilterList();
+          _applyMangayomiFilters(filterList.filters, filters);
+          activeFilters = filterList.filters;
+        } catch (e) {
+          Logger.log('MangayomiSourceMethods apply filters error: $e');
+        }
+      }
       data = await service.search(query, page, activeFilters);
     } finally {
       releaseExtensionService(source, service);
@@ -175,7 +176,7 @@ class MangayomiSourceMethods implements SourceMethods {
           q,
           u,
           q,
-          headers: e.headers,
+          headers: normalizeHeaders(e.headers),
           audios: e.audios
               ?.map((a) => Track(file: a.file, label: a.label))
               .toList(),
@@ -203,32 +204,27 @@ class MangayomiSourceMethods implements SourceMethods {
 
       if (data.isEmpty) return null;
 
-      // The JS bridge wraps getHtmlContent in jsonStringify, so the result is
-      // a JSON-encoded string. Official Mangayomi does:
-      //   html.substring(1, html.length - 1)
-      // then passes to _buildHtml which unescapes \\n, \\t, \\" etc.
-      // We replicate the same here so novel content renders correctly.
-      String result = data;
-      if (result.length >= 2 &&
-          result.startsWith('"') &&
-          result.endsWith('"')) {
-        result = result.substring(1, result.length - 1);
+      var result = data;
+      final trimmed = result.trim();
+      if (trimmed.length >= 2 &&
+          trimmed.startsWith('"') &&
+          trimmed.endsWith('"')) {
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is String) {
+            result = decoded;
+          }
+        } catch (_) {}
       }
-      // Decode basic escapes (same as official _buildHtml)
-      result = result
-          .replaceAll('\\n', '\n')
-          .replaceAll('\\r', '')
-          .replaceAll('\\t', '\t')
-          .replaceAll('\\"', '"')
-          .replaceAll("\\'", "'")
-          .replaceAll('\\/', '/')
-          .replaceAll('\\\\', '\\');
 
-      // Decode unicode escapes (\uXXXX)
-      result = result.replaceAllMapped(
-        RegExp(r'\\u([0-9a-fA-F]{4})'),
-        (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)),
-      );
+      try {
+        final cleaned = await service.cleanHtmlContent(result);
+        if (cleaned.trim().isNotEmpty) {
+          result = cleaned;
+        }
+      } catch (_) {
+        // Sources that don't override cleanHtmlContent throw unimplemented.
+      }
 
       return result;
     } catch (e, st) {

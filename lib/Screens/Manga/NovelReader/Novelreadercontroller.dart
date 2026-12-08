@@ -106,14 +106,15 @@ class _NovelReaderControllerState extends State<NovelReaderController> {
     }
 
     if (!mounted) return;
-    Get.back();
-    navigateToPage(
+    Navigator.pushReplacement(
       context,
-      NovelReader(
-        media: media,
-        currentChapter: chapter,
-        htmlContent: content,
-        source: source,
+      MaterialPageRoute(
+        builder: (_) => NovelReader(
+          media: media,
+          currentChapter: chapter,
+          htmlContent: content!,
+          source: source,
+        ),
       ),
     );
   }

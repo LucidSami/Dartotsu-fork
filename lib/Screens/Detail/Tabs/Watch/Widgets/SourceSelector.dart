@@ -38,7 +38,7 @@ class _SourceSelectorState extends State<SourceSelector> {
     final isAnime = widget.mediaData.anime != null;
     final itemType = isAnime
         ? ItemType.anime
-        : widget.mediaData.format?.toLowerCase() == 'novel'
+        : isNovelMedia(widget.mediaData)
             ? ItemType.novel
             : ItemType.manga;
 

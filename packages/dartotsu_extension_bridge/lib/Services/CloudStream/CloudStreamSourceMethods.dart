@@ -91,11 +91,13 @@ class CloudStreamSourceMethods<T extends Source>
     if (!Platform.isAndroid) {
       return Stream.fromFuture(getVideoList(episode));
     }
+    final token = 'cs_${DateTime.now().microsecondsSinceEpoch}';
     final controller = StreamController<List<Video>>();
 
     final subscription = videoStreamChannel.receiveBroadcastStream({
       'apiName': source.id,
       'url': episode.url,
+      'parameters': {'token': token},
     }).listen(
       (event) {
         try {
@@ -124,6 +126,7 @@ class CloudStreamSourceMethods<T extends Source>
 
     controller.onCancel = () {
       subscription.cancel();
+      unawaited(cancelRequest(token));
     };
 
     return controller.stream;

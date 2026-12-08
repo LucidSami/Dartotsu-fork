@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartotsu/Functions/Extensions.dart';
@@ -392,27 +393,15 @@ class NovelReaderState extends State<NovelReader> {
     var text = raw.trim();
     if (text.isEmpty) return '<p>No content available</p>';
 
-    // Strip outer quotes if JSON-encoded string
+    // Only JSON-decode if the string is actually a JSON-encoded string literal.
     if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
-      text = text.substring(1, text.length - 1);
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is String) {
+          text = decoded;
+        }
+      } catch (_) {}
     }
-
-    // Decode escaped characters
-    text = text
-        .replaceAll('\\n', '\n')
-        .replaceAll('\\r', '')
-        .replaceAll('\\t', '\t')
-        .replaceAll('\\"', '"')
-        .replaceAll("\\'", "'")
-        .replaceAll('\\/', '/')
-        .replaceAll('\\&quot;', '"')
-        .replaceAll('\\\\', '\\');
-
-    // Decode unicode escapes (\\uXXXX)
-    text = text.replaceAllMapped(
-      RegExp(r'\\u([0-9a-fA-F]{4})'),
-      (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)),
-    );
 
     // If plain text (no HTML tags), wrap paragraphs
     final hasHtmlTags = RegExp(
@@ -443,7 +432,8 @@ class NovelReaderState extends State<NovelReader> {
       }
     } catch (_) {}
 
-    // Decode HTML entities
+    // Decode typographic HTML entities while keeping &lt; / &gt; / &#60; / &#62;
+    // escaped so flutter_html renders literal angle brackets as text.
     text = _decodeHtmlEntities(text);
 
     return text;
@@ -452,14 +442,26 @@ class NovelReaderState extends State<NovelReader> {
   String _decodeHtmlEntities(String html) {
     String decoded = html.replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
       final charCode = int.tryParse(match.group(1)!);
-      return charCode != null ? String.fromCharCode(charCode) : match.group(0)!;
+      if (charCode == null ||
+          charCode == 60 ||
+          charCode == 62 ||
+          charCode == 38) {
+        return match.group(0)!;
+      }
+      return String.fromCharCode(charCode);
     });
 
     decoded = decoded.replaceAllMapped(
       RegExp(r'&#x([0-9a-fA-F]+);'),
       (match) {
         final charCode = int.tryParse(match.group(1)!, radix: 16);
-        return charCode != null ? String.fromCharCode(charCode) : match.group(0)!;
+        if (charCode == null ||
+            charCode == 60 ||
+            charCode == 62 ||
+            charCode == 38) {
+          return match.group(0)!;
+        }
+        return String.fromCharCode(charCode);
       },
     );
 

@@ -111,6 +111,13 @@ class AnimeParser extends BaseParser {
     try {
       m = await source.methods.getDetail(media);
     } catch (e, c) {
+      if (usedCachedShowResponse && currentMedia != null) {
+        debugPrint(
+          'getDetail failed for cached match; clearing stale ShowResponse and re-searching',
+        );
+        clearResponseCache(source, currentMedia!);
+        return;
+      }
       error.value = ParserError(
         ErrorType.NoResult,
         "Failed to fetch media details: $e",
@@ -123,7 +130,14 @@ class AnimeParser extends BaseParser {
     dataLoaded.value = true;
 
     final chapters = m.episodes;
-    if (chapters == null) {
+    if (chapters == null || chapters.isEmpty) {
+      if (usedCachedShowResponse && currentMedia != null) {
+        debugPrint(
+          'Empty episodes for cached match; clearing stale ShowResponse and re-searching',
+        );
+        clearResponseCache(source, currentMedia!);
+        return;
+      }
       episodeList.value = {};
       error.value = ParserError(ErrorType.NoResult, "No episodes found");
       return;
@@ -433,9 +447,19 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
 
     if (map.containsKey(formattedNum)) {
       final existing = map[formattedNum]!;
-      final bool isTrueSibling = (existing.scanlator != null &&
-              episode.scanlator != null &&
-              existing.scanlator!.toLowerCase() != episode.scanlator!.toLowerCase());
+      final existingSeason = _seasonTagForEpisode(existing);
+      final incomingSeason = _seasonTagForEpisode(episode);
+      final sameSeason =
+          (existingSeason ?? '').toLowerCase() ==
+          (incomingSeason ?? '').toLowerCase();
+      final bool isTrueSibling =
+          sameSeason &&
+          existing.scanlator != null &&
+          episode.scanlator != null &&
+          existing.scanlator!.trim().isNotEmpty &&
+          episode.scanlator!.trim().isNotEmpty &&
+          existing.scanlator!.trim().toLowerCase() !=
+              episode.scanlator!.trim().toLowerCase();
 
       if (isTrueSibling) {
         if ((existing.thumbnail == null || existing.thumbnail!.isEmpty) &&
@@ -476,6 +500,22 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
   );
 
   return sorted;
+}
+
+String? _seasonTagForEpisode(DEpisode episode) {
+  final explicitSeason = episode.season?.trim();
+  if (explicitSeason != null &&
+      explicitSeason.isNotEmpty &&
+      explicitSeason != 'null') {
+    return explicitSeason;
+  }
+  final scan = episode.scanlator?.trim();
+  if (scan != null &&
+      RegExp(r'^(?:Season\s*\d+|Specials)$', caseSensitive: false)
+          .hasMatch(scan)) {
+    return scan;
+  }
+  return null;
 }
 
 class MediaNameAdapter {

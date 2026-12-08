@@ -314,7 +314,7 @@ class MediaInfoPageState extends State<MediaInfoPage> {
                 : Icon(
                     isAnime
                         ? Icons.movie_filter_rounded
-                        : mediaData.format?.toLowerCase() != 'novel'
+                        : !isNovelMedia(mediaData)
                         ? Icons.import_contacts
                         : Icons.book_rounded,
                   ),

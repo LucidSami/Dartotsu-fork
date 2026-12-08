@@ -10,9 +10,16 @@ String? dateFormat(
   String dateFormat = "",
   bool showHOURorMINUTE = false,
 }) {
-  final dateTime = stringDate != null
-      ? DateTime.parse(stringDate)
-      : DateTime.fromMillisecondsSinceEpoch(int.parse(timestamp!));
+  final DateTime dateTime;
+  if (stringDate != null) {
+    final parsed = DateTime.tryParse(stringDate);
+    if (parsed == null) return null;
+    dateTime = parsed;
+  } else {
+    final ms = int.tryParse(timestamp ?? '');
+    if (ms == null || ms <= 0) return null;
+    dateTime = DateTime.fromMillisecondsSinceEpoch(ms);
+  }
   stringDate = null;
   final date = DateTime(dateTime.year, dateTime.month, dateTime.day);
   if (stringDate == null) {

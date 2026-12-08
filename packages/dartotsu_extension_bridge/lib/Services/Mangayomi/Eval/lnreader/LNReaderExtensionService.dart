@@ -235,11 +235,13 @@ var extension = pluginInstance;
 
   @override
   Future<MManga> getDetail(String url) async {
+    final Map<dynamic, dynamic> rawNovel =
+        await _extensionCallAsync('parseNovel(${jsonEncode(url)})', <String, dynamic>{});
     final item = SourceNovel.fromJson(
-      Map<String, dynamic>.from(
-        await _extensionCallAsync('parseNovel(${jsonEncode(url)})', {}),
-      ),
+      Map<String, dynamic>.from(rawNovel),
+      fallbackPath: url,
     );
+    final effectivePath = item.path.isNotEmpty ? item.path : url;
 
     var chaptersList = item.chapters ?? <ChapterItem>[];
     final int totalPages = item.totalPages.clamp(1, 200);
@@ -249,9 +251,9 @@ var extension = pluginInstance;
       for (int page = 1; page <= totalPages; page++) {
         if (page == 1 && chaptersList.isNotEmpty) continue;
         try {
-          final res = await _extensionCallAsync(
-            'parsePage(${jsonEncode(item.path)}, "$page")',
-            {},
+          final Map<dynamic, dynamic> res = await _extensionCallAsync(
+            'parsePage(${jsonEncode(effectivePath)}, "$page")',
+            <String, dynamic>{},
           );
           if (res.isNotEmpty) {
             final pageChapters = SourcePage.fromJson(
@@ -291,7 +293,7 @@ var extension = pluginInstance;
     return MManga(
       name: item.name,
       imageUrl: item.cover,
-      link: item.path,
+      link: effectivePath,
       artist: item.artist,
       author: item.author,
       description: item.summary,
@@ -318,13 +320,24 @@ var extension = pluginInstance;
   @override
   Future<String> getHtmlContent(String name, String url) async {
     _init();
-    final res = (await runtime.handlePromise(
-      await runtime.evaluateAsync(
-        'jsonStringify(() => extension.parseChapter(${jsonEncode(url)}))',
-      ),
-    ))
-        .stringResult;
-    return res;
+    final asyncRes = await runtime.evaluateAsync(
+      'jsonStringify(() => extension.parseChapter(${jsonEncode(url)}))',
+    );
+    if (asyncRes.isError) {
+      throw Exception('LNReader parseChapter error: ${asyncRes.stringResult}');
+    }
+    final promiseRes = await runtime.handlePromise(asyncRes);
+    if (promiseRes.isError) {
+      throw Exception('LNReader parseChapter promise error: ${promiseRes.stringResult}');
+    }
+    final raw = promiseRes.stringResult;
+    if (raw.isEmpty || raw == 'undefined') return '';
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is String ? decoded : (decoded?.toString() ?? '');
+    } catch (_) {
+      return raw;
+    }
   }
 
   @override

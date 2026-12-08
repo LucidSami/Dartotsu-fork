@@ -26,6 +26,7 @@ Media _fromMal(malApi.Media apiMedia) {
       'unknown',
       'manga',
       'novel',
+      'light_novel',
       'one_shot',
       'doujinshi',
       'manhwa',

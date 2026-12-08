@@ -135,7 +135,8 @@ class _ReaderControllerState extends State<ReaderController> {
               Container(
                 alignment: Alignment.topLeft,
                 child: Text(
-                  "Chapter ${currentChapter.episodeNumber}: ${currentChapter.episodeNumber}",
+                  currentChapter.name ??
+                      "Chapter ${currentChapter.episodeNumber}",
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,

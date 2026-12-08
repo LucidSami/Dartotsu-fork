@@ -128,6 +128,8 @@ var extention = new DefaultExtension();
                 defaultPrefs[key] = item['checkBoxPreference']['value'];
               } else if (item['switchPreferenceCompat'] != null && item['switchPreferenceCompat'] is Map) {
                 defaultPrefs[key] = item['switchPreferenceCompat']['value'];
+              } else if (item['multiSelectListPreference'] != null && item['multiSelectListPreference'] is Map) {
+                defaultPrefs[key] = item['multiSelectListPreference']['values'];
               }
             }
           }
@@ -255,24 +257,42 @@ var extention = new DefaultExtension();
 
   @override
   Future<String> getHtmlContent(String name, String url) async {
-    _init();
-    final res = (await runtime.handlePromise(
-      await runtime.evaluateAsync(
-        'jsonStringify(() => extention.getHtmlContent(${jsonEncode(name)}, ${jsonEncode(url)}))',
-      ),
-    )).stringResult;
-    return res;
+    return _withInFlight(() async {
+      _init();
+      final call = 'getHtmlContent(${jsonEncode(name)}, ${jsonEncode(url)})';
+      final evaluated = await runtime.evaluateAsync(
+        'jsonStringify(() => extention.$call)',
+      );
+      _throwIfError(evaluated, call);
+      final promised = await runtime.handlePromise(evaluated);
+      _throwIfError(promised, call);
+      return _decodeJsonStringOrRaw(promised.stringResult);
+    });
   }
 
   @override
   Future<String> cleanHtmlContent(String html) async {
-    _init();
-    final res = (await runtime.handlePromise(
-      await runtime.evaluateAsync(
-        'jsonStringify(() => extention.cleanHtmlContent(${jsonEncode(html)}))',
-      ),
-    )).stringResult;
-    return res;
+    return _withInFlight(() async {
+      _init();
+      final call = 'cleanHtmlContent(${jsonEncode(html)})';
+      final evaluated = await runtime.evaluateAsync(
+        'jsonStringify(() => extention.$call)',
+      );
+      _throwIfError(evaluated, call);
+      final promised = await runtime.handlePromise(evaluated);
+      _throwIfError(promised, call);
+      return _decodeJsonStringOrRaw(promised.stringResult);
+    });
+  }
+
+  String _decodeJsonStringOrRaw(String raw) {
+    if (raw.isEmpty || raw == 'undefined' || raw == 'null') return '';
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is String ? decoded : (decoded?.toString() ?? '');
+    } catch (_) {
+      return raw;
+    }
   }
 
   @override
@@ -321,17 +341,34 @@ var extention = new DefaultExtension();
   }
 
   Future<T> _extensionCallAsync<T>(String call) async {
-    _init();
+    return _withInFlight(() async {
+      _init();
 
-    final evaluated = await runtime.evaluateAsync(
-      'jsonStringify(() => extention.$call)',
-    );
-    _throwIfError(evaluated, call);
+      final evaluated = await runtime.evaluateAsync(
+        'jsonStringify(() => extention.$call)',
+      );
+      _throwIfError(evaluated, call);
 
-    final promised = await runtime.handlePromise(evaluated);
-    _throwIfError(promised, call);
+      final promised = await runtime.handlePromise(evaluated);
+      _throwIfError(promised, call);
 
-    return jsonDecode(promised.stringResult) as T;
+      return jsonDecode(promised.stringResult) as T;
+    });
+  }
+
+  Future<R> _withInFlight<R>(Future<R> Function() fn) async {
+    if (_disposed) {
+      throw StateError('JsExtensionService for ${source.name} is disposed');
+    }
+    _inFlight++;
+    try {
+      return await fn();
+    } finally {
+      _inFlight--;
+      if (_pendingDispose && _inFlight <= 0 && !_disposed && _isInitialized) {
+        dispose();
+      }
+    }
   }
 
   /// Turns a failed evaluation into an error that says what the source
@@ -356,11 +393,18 @@ var extention = new DefaultExtension();
       isNotImplementedError(result.stringResult);
 
   bool _disposed = false;
+  int _inFlight = 0;
+  bool _pendingDispose = false;
 
   @override
   void dispose() {
     if (_disposed || !_isInitialized) return;
+    if (_inFlight > 0) {
+      _pendingDispose = true;
+      return;
+    }
     _disposed = true;
+    _pendingDispose = false;
     _jsDomSelector.dispose();
     runtime.dispose();
   }

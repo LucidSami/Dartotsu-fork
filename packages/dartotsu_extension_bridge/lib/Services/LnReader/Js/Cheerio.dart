@@ -236,12 +236,22 @@ class Element {
     return sendMessage("element_call", JSON.stringify([method, this._key, args]));
   }
 
-  text() { return this._call("text"); }
-  html() { return this._call("html"); }
-  outerHtml() { return this._call("outerHtml"); }
-  val() { return this._call("val"); }
-  attr(name) { return this._call("attr", [name]); }
-  hasClass(cls) { return this._call("hasClass", [cls]); }
+  text() { return this._call("text") || ""; }
+  html(content) {
+    if (content !== undefined) {
+      this._call("empty");
+      this._call("append", [content]);
+      return this;
+    }
+    return this._call("html") || "";
+  }
+  outerHtml() { return this._call("outerHtml") || ""; }
+  val() { return this._call("val") || ""; }
+  attr(name) { return this._call("attr", [name]) || ""; }
+  prop(name) { return this.attr(name); }
+  data(name) { return this.attr("data-" + name) || this.attr(name); }
+  trim() { return (this.text() || "").trim(); }
+  hasClass(cls) { return !!this._call("hasClass", [cls]); }
 
   addClass(cls) { this._call("addClass", [cls]); return this; }
   removeClass(cls) { this._call("removeClass", [cls]); return this; }
@@ -269,34 +279,46 @@ class Element {
   }
   eq(index) { return index === 0 ? this : new Stub(); }
 
-  children() {
-    const keys = JSON.parse(this._call("children"));
-    return new ElementCollection(keys.map(k => new Element(k)));
+  children(selector) {
+    const raw = this._call("children");
+    const keys = raw ? JSON.parse(raw) : [];
+    const col = new ElementCollection(keys.map(k => new Element(k)));
+    return selector ? col.filter(selector) : col;
   }
 
   find(selector) {
-    const keys = JSON.parse(this._call("find", [selector]));
+    const raw = this._call("find", [selector]);
+    const keys = raw ? JSON.parse(raw) : [];
     return new ElementCollection(keys.map(k => new Element(k)));
   }
 
   parent() {
-    return new Element(this._call("parent"));
+    const key = this._call("parent");
+    return key ? new Element(key) : new Stub();
+  }
+
+  parents() {
+    return this.parent();
   }
 
   next() {
-    return new Element(this._call("next"));
+    const key = this._call("next");
+    return key ? new Element(key) : new Stub();
   }
 
   prev() {
-    return new Element(this._call("prev"));
+    const key = this._call("prev");
+    return key ? new Element(key) : new Stub();
   }
 
   first() {
-    return new Element(this._call("first"));
+    const key = this._call("first");
+    return key ? new Element(key) : new Stub();
   }
 
   last() {
-    return new Element(this._call("last"));
+    const key = this._call("last");
+    return key ? new Element(key) : new Stub();
   }
 }
 
@@ -321,28 +343,46 @@ class ElementCollection {
     }).join("");
   }
 
-  html() {
+  html(content) {
+    if (content !== undefined) {
+      this.elements.forEach(el => el && el.html && el.html(content));
+      return this;
+    }
     const first = this.elements[0];
     if (first && typeof first.html === 'function') return first.html();
-    return null;
+    return "";
   }
 
   outerHtml() {
     const first = this.elements[0];
     if (first && typeof first.outerHtml === 'function') return first.outerHtml();
-    return null;
+    return "";
   }
 
   val() {
     const first = this.elements[0];
     if (first && typeof first.val === 'function') return first.val();
-    return null;
+    return "";
   }
 
   attr(name) {
     const first = this.elements[0];
     if (first && typeof first.attr === 'function') return first.attr(name);
-    return null;
+    return "";
+  }
+
+  prop(name) {
+    return this.attr(name);
+  }
+
+  data(name) {
+    const first = this.elements[0];
+    if (first && typeof first.data === 'function') return first.data(name);
+    return "";
+  }
+
+  trim() {
+    return this.text().trim();
   }
 
   hasClass(cls) {
@@ -376,6 +416,15 @@ class ElementCollection {
   }
 
   filter(fn) {
+    if (typeof fn === "string") {
+      return new ElementCollection(this.elements.filter(function (el) {
+        try {
+          return !!(el && el._call && el._call("matches", [fn]));
+        } catch (_) {
+          return false;
+        }
+      }));
+    }
     return new ElementCollection(this.elements.filter(function (el, i) {
       try {
         return fn.call(el, i, el);
@@ -484,7 +533,7 @@ class ElementCollection {
     if (typeof selector === "string") {
       return new ElementCollection(this.elements.filter(el => {
         try {
-          return !el._call("matches", [selector]);
+          return !(el && el._call && el._call("matches", [selector]));
         } catch (_) {
           return true;
         }
@@ -499,7 +548,7 @@ class ElementCollection {
     if (typeof selector === "string") {
       return this.elements.some(el => {
         try {
-          return !!el._call("matches", [selector]);
+          return !!(el && el._call && el._call("matches", [selector]));
         } catch (_) {
           return false;
         }
@@ -512,12 +561,19 @@ class ElementCollection {
 
   find(selector) {
     const found = [];
+    const seen = new Set();
     for (const el of this.elements) {
       if (el && typeof el._call === 'function') {
         try {
-          const keys = JSON.parse(el._call("find", [selector]));
+          const raw = el._call("find", [selector]);
+          const keys = raw ? JSON.parse(raw) : [];
           if (Array.isArray(keys)) {
-            for (const k of keys) found.push(new Element(k));
+            for (const k of keys) {
+              if (!seen.has(k)) {
+                seen.add(k);
+                found.push(new Element(k));
+              }
+            }
           }
         } catch (_) {}
       }
@@ -530,7 +586,8 @@ class ElementCollection {
     for (const el of this.elements) {
       if (el && typeof el._call === 'function') {
         try {
-          const keys = JSON.parse(el._call("children"));
+          const raw = el._call("children");
+          const keys = raw ? JSON.parse(raw) : [];
           if (Array.isArray(keys)) {
             for (const k of keys) children.push(new Element(k));
           }
@@ -552,6 +609,10 @@ class ElementCollection {
       }
     }
     return new ElementCollection(parents);
+  }
+
+  parents() {
+    return this.parent();
   }
 
   next() {
@@ -618,24 +679,49 @@ class ElementCollection {
 }
 
 class Stub {
-  text() {
-    return null;
-  }
-  html() {
-    return null;
-  }
-  outerHtml() {
-    return null;
-  }
-  val() {
-    return null;
-  }
-  attr(name) {
-    return null;
-  }
-  hasClass(cls) {
-    return false;
-  }
+  text() { return ""; }
+  html() { return ""; }
+  outerHtml() { return ""; }
+  val() { return ""; }
+  attr(name) { return ""; }
+  prop(name) { return ""; }
+  data(name) { return ""; }
+  trim() { return ""; }
+  hasClass(cls) { return false; }
+  replaceWith(content) { return this; }
+  before(content) { return this; }
+  after(content) { return this; }
+  append(content) { return this; }
+  prepend(content) { return this; }
+  empty() { return this; }
+  remove() { return this; }
+  wrap(html) { return this; }
+  unwrap() { return this; }
+  addClass(cls) { return this; }
+  removeClass(cls) { return this; }
+  setAttr(name, value) { return this; }
+  removeAttr(name) { return this; }
+  setVal(value) { return this; }
+  find(selector) { return new ElementCollection([]); }
+  children(selector) { return new ElementCollection([]); }
+  parent() { return this; }
+  parents() { return this; }
+  next() { return this; }
+  prev() { return this; }
+  siblings() { return new ElementCollection([]); }
+  first() { return this; }
+  last() { return this; }
+  eq(index) { return this; }
+  each(fn) { return this; }
+  map(fn) { return this; }
+  filter(fn) { return this; }
+  not(selector) { return this; }
+  is(selector) { return false; }
+  contents() { return new ElementCollection([]); }
+  clone() { return this; }
+  toArray() { return []; }
+  get length() { return 0; }
+  [Symbol.iterator]() { return [][Symbol.iterator](); }
 }
 
 function load(html) {
@@ -659,10 +745,10 @@ function load(html) {
     }
     if (typeof input === "string") {
       const trimmed = input.trim();
-      if (trimmed.startsWith("<")) {
+      if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
         try {
           const fragKey = sendMessage("load", JSON.stringify([trimmed]));
-          return new ElementCollection([new Element(fragKey)]);
+          return new Element(fragKey).children();
         } catch (_) {
           return new ElementCollection([]);
         }
@@ -676,8 +762,17 @@ function load(html) {
     return new ElementCollection([]);
   };
 
-  $.html = function() {
+  $.html = function(input) {
+    if (input) {
+      return $(input).html();
+    }
     return root.html();
+  };
+  $.text = function(input) {
+    if (input) {
+      return $(input).text();
+    }
+    return root.text();
   };
   $.root = root;
   $.Element = Element;

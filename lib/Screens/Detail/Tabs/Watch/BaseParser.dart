@@ -35,7 +35,7 @@ abstract class BaseParser extends GetxController {
     final isAnime = media.anime != null;
     final itemType = isAnime
         ? ItemType.anime
-        : media.format?.toLowerCase() == 'novel'
+        : isNovelMedia(media)
         ? ItemType.novel
         : ItemType.manga;
 
@@ -208,6 +208,9 @@ abstract class BaseParser extends GetxController {
   }
 
   CancelableOperation? _currentOperation;
+  bool _usedCachedShowResponse = false;
+
+  bool get usedCachedShowResponse => _usedCachedShowResponse;
 
   Future<void> searchMedia(
     Source source,
@@ -232,6 +235,7 @@ abstract class BaseParser extends GetxController {
     Function(DMedia? response)? onFinish,
   ) async {
     try {
+      _usedCachedShowResponse = false;
       selectedMedia.value = null;
       status.value = "Searching...";
       var saved = _loadShowResponse(source, mediaData);
@@ -242,6 +246,7 @@ abstract class BaseParser extends GetxController {
           url: saved.link,
         );
         selectedMedia.value = response;
+        _usedCachedShowResponse = true;
         _saveShowResponse(mediaData, response, source, selected: true);
         onFinish?.call(response);
         return;
@@ -360,10 +365,27 @@ abstract class BaseParser extends GetxController {
     }
   }
 
+  static String responseCacheKey(Source source, int mediaId) =>
+      "${source.managerId ?? source.runtimeType}_${source.id ?? source.name}_${mediaId}_source";
+
+  static String legacyResponseCacheKey(Source source, int mediaId) =>
+      "${source.name}_${mediaId}_source";
+
   ShowResponse? _loadShowResponse(Source source, Media mediaData) {
-    return loadCustomData<ShowResponse?>(
-      "${source.name}_${mediaData.id}_source",
-    );
+    final key = responseCacheKey(source, mediaData.id);
+    final current = loadCustomData<ShowResponse?>(key);
+    if (current != null) return current;
+
+    final legacyKey = legacyResponseCacheKey(source, mediaData.id);
+    if (legacyKey != key) {
+      final legacy = loadCustomData<ShowResponse?>(legacyKey);
+      if (legacy != null) {
+        saveCustomData<ShowResponse>(key, legacy);
+        removeCustomData(legacyKey);
+        return legacy;
+      }
+    }
+    return null;
   }
 
   void _saveShowResponse(
@@ -380,11 +402,12 @@ abstract class BaseParser extends GetxController {
       link: response.url,
       coverUrl: response.cover,
     );
-    saveCustomData<ShowResponse>("${source.name}_${mediaData.id}_source", show);
+    saveCustomData<ShowResponse>(responseCacheKey(source, mediaData.id), show);
   }
 
   void clearResponseCache(Source source, Media mediaData) {
-    removeCustomData("${source.name}_${mediaData.id}_source");
+    removeCustomData(responseCacheKey(source, mediaData.id));
+    removeCustomData(legacyResponseCacheKey(source, mediaData.id));
     searchMedia(source, mediaData);
   }
 

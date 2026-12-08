@@ -43,6 +43,47 @@ if (typeof atob === 'undefined') {
   };
 }
 
+if (typeof TextEncoder === 'undefined') {
+  globalThis.TextEncoder = class TextEncoder {
+    encode(str) {
+      var arr = [];
+      for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        if (c < 128) {
+          arr.push(c);
+        } else if (c < 2048) {
+          arr.push((c >> 6) | 192, (c & 63) | 128);
+        } else {
+          arr.push((c >> 12) | 224, ((c >> 6) & 63) | 128, (c & 63) | 128);
+        }
+      }
+      return new Uint8Array(arr);
+    }
+  };
+}
+
+if (typeof TextDecoder === 'undefined') {
+  globalThis.TextDecoder = class TextDecoder {
+    decode(arr) {
+      if (!arr) return "";
+      var out = "";
+      var i = 0;
+      var len = arr.length;
+      while (i < len) {
+        var c = arr[i++];
+        if (c < 128) {
+          out += String.fromCharCode(c);
+        } else if (c > 191 && c < 224) {
+          out += String.fromCharCode(((c & 31) << 6) | (arr[i++] & 63));
+        } else {
+          out += String.fromCharCode(((c & 15) << 12) | ((arr[i++] & 63) << 6) | (arr[i++] & 63));
+        }
+      }
+      return out;
+    }
+  };
+}
+
 function FormData() {
   this._data = [];
   this.params = {};
@@ -51,13 +92,19 @@ FormData.prototype.append = function(k, v) {
   this._data.push([k, v]);
   this.params[k] = v;
 };
+FormData.prototype.get = function(k) {
+  return this.params.hasOwnProperty(k) ? this.params[k] : null;
+};
 FormData.prototype.toString = function() {
   return this._data.map(function(kv) {
     return encodeURIComponent(kv[0]) + "=" + encodeURIComponent(kv[1]);
   }).join("&");
 };
 FormData.prototype.toJSON = function() {
-  return this.params;
+  return {
+    _formData: true,
+    fields: this.params
+  };
 };
 globalThis.FormData = FormData;
 
@@ -99,6 +146,9 @@ URLSearchParams.prototype.toString = function() {
   return Object.keys(this._params).map(function(k) {
     return encodeURIComponent(k) + "=" + encodeURIComponent(this._params[k]);
   }.bind(this)).join("&");
+};
+URLSearchParams.prototype.toJSON = function() {
+  return this.toString();
 };
 globalThis.URLSearchParams = URLSearchParams;
 

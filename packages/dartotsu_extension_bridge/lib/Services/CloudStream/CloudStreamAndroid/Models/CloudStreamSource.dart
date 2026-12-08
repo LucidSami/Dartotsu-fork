@@ -3,6 +3,7 @@ import '../../../../Models/Source.dart';
 class CSource extends Source {
   String? internalName;
   String? pluginUrl;
+  bool hasSettings;
 
   CSource({
     super.id,
@@ -19,6 +20,7 @@ class CSource extends Source {
     super.managerId,
     this.internalName,
     this.pluginUrl,
+    this.hasSettings = false,
   });
 
   factory CSource.fromJson(Map<String, dynamic> json) {
@@ -43,6 +45,7 @@ class CSource extends Source {
       itemType: ItemType.anime,
       internalName: json['internalName'] ?? json['name'],
       pluginUrl: json['pluginUrl'] ?? json['plugin'] ?? json['url'],
+      hasSettings: json['hasSettings'] ?? false,
       managerId: 'cloudstream',
     );
   }
@@ -52,6 +55,7 @@ class CSource extends Source {
     final map = super.toJson();
     map['internalName'] = internalName;
     map['plugin'] = pluginUrl;
+    map['hasSettings'] = hasSettings;
     return map;
   }
 }

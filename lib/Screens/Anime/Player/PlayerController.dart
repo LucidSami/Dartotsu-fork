@@ -253,7 +253,8 @@ class _PlayerControllerState extends State<PlayerController> {
   }
 
   Future<void> setTimeStamps() async {
-    timeStamps.value += currentQuality.timeStamps ?? [];
+    final existingStamps = currentQuality.timeStamps ?? const <TimeStamp>[];
+    timeStamps.value = List<TimeStamp>.from(existingStamps);
 
     var stamps =
         await AniSkip.getResult(
@@ -263,15 +264,16 @@ class _PlayerControllerState extends State<PlayerController> {
           useProxyForTimeStamps: false,
         ) ??
         [];
-    timeStamps.value = stamps
-        .map(
-          (e) => TimeStamp(
-            startTime: e.interval.startTime,
-            endTime: e.interval.endTime,
-            name: e.name,
-          ),
-        )
-        .toList();
+    if (stamps.isNotEmpty) {
+      final mapped = stamps.map(
+        (e) => TimeStamp(
+          startTime: e.interval.startTime,
+          endTime: e.interval.endTime,
+          name: e.name,
+        ),
+      );
+      timeStamps.value = [...existingStamps, ...mapped];
+    }
 
     _progressTimeSub?.cancel();
     _progressTimeSub = controller.currentTime.listen((v) {

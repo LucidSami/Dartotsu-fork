@@ -124,6 +124,9 @@ class CloudStreamExtensions extends Extension {
     }
   }
 
+  static String _normalizeMetaKey(String raw) =>
+      raw.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+
   @override
   Future<void> fetchInstalledAnimeExtensions() async {
     await super.fetchInstalledAnimeExtensions();
@@ -145,8 +148,7 @@ class CloudStreamExtensions extends Extension {
       for (final e in rawList) {
         final map = Map<String, dynamic>.from(e as Map);
         final internalName = (map['internalName'] ?? map['name'] ?? '').toString();
-        final normAlphaNum =
-            internalName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+        final normAlphaNum = _normalizeMetaKey(internalName);
         final norm = internalName.toLowerCase();
 
         var metaStr = getVal<String>('cs_meta_$normAlphaNum');
@@ -177,6 +179,7 @@ class CloudStreamExtensions extends Extension {
           pluginUrl: meta?['pluginUrl'] ?? map['plugin'] ?? '',
           repo: meta?['repo'] ?? map['repo'] ?? '',
           hasUpdate: false,
+          hasSettings: map['hasSettings'] == true,
           managerId: 'cloudstream',
         ));
       }
@@ -366,18 +369,20 @@ class CloudStreamExtensions extends Extension {
       if (success) {
         Logger.log("Successfully loaded CloudStream plugin: ${s.name}");
 
+        final persistedVersion = s.versionLast ?? s.version;
         final metaToSave = {
           'iconUrl': s.iconUrl,
           'language': s.lang,
-          'version': s.version,
-          'versionLast': s.versionLast,
+          'version': persistedVersion,
+          'versionLast': s.versionLast ?? persistedVersion,
           'pluginUrl': s.pluginUrl,
           'repo': s.repo,
         };
         final encodedMeta = jsonEncode(metaToSave);
-        final norm = (s.internalName ?? s.name ?? '').toLowerCase();
-        setVal('cs_meta_$norm', encodedMeta);
-        setVal('cs_meta_${s.internalName ?? s.name}', encodedMeta);
+        final rawKeyName = s.internalName ?? s.name ?? '';
+        setVal('cs_meta_${_normalizeMetaKey(rawKeyName)}', encodedMeta);
+        setVal('cs_meta_${rawKeyName.toLowerCase()}', encodedMeta);
+        setVal('cs_meta_$rawKeyName', encodedMeta);
 
         await fetchInstalledAnimeExtensions();
 
@@ -406,12 +411,14 @@ class CloudStreamExtensions extends Extension {
 
     try {
       final dir = await _getPluginDirectory();
-      final expectedBaseName = (s.internalName ?? s.name ?? s.id ?? '').toLowerCase();
+      final expectedBaseName = _safeFileBaseName(
+        s.internalName ?? s.name ?? s.id ?? '',
+      ).toLowerCase();
       if (await dir.exists()) {
         await for (final entity in dir.list()) {
           if (entity is! File) continue;
           final baseName = path.basenameWithoutExtension(entity.path).toLowerCase();
-          if (baseName == expectedBaseName || baseName.contains(expectedBaseName)) {
+          if (baseName == expectedBaseName) {
             try {
               await entity.delete();
             } catch (_) {}
@@ -425,10 +432,11 @@ class CloudStreamExtensions extends Extension {
         });
       } catch (_) {}
 
-      final norm = (s.internalName ?? s.name ?? '').toLowerCase();
+      final rawKeyName = s.internalName ?? s.name ?? '';
       try {
-        setVal('cs_meta_$norm', '');
-        setVal('cs_meta_${s.internalName ?? s.name}', '');
+        setVal('cs_meta_${_normalizeMetaKey(rawKeyName)}', '');
+        setVal('cs_meta_${rawKeyName.toLowerCase()}', '');
+        setVal('cs_meta_$rawKeyName', '');
       } catch (_) {}
 
       await fetchInstalledAnimeExtensions();

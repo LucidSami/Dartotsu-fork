@@ -244,7 +244,7 @@ class MediaPlayerState extends State<MediaPlayer>
     mediaSession.dispose();
     videoPlayerController.dispose();
     unawaited(videoPlayerController.stopTorrentImmediately());
-    if (widget.source.methods is AniyomiSourceMethods) {
+    if (widget.source.methods is AniyomiSourceMethods && !keepOrientation) {
       unawaited(
         (widget.source.methods as AniyomiSourceMethods).stopHttpServer(),
       );

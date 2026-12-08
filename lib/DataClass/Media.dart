@@ -293,7 +293,7 @@ extension M on Pages {
           coverUrl = '$base$coverUrl';
         }
       }
-      return Media(
+  return Media(
         id: id,
         name: e.title,
         cover: coverUrl,
@@ -302,6 +302,7 @@ extension M on Pages {
         isAdult: false,
         shareLink: e.url,
         minimal: true,
+        format: source?.itemType == ItemType.novel ? 'NOVEL' : null,
         anime: isAnime ? Anime() : null,
         manga: isAnime ? null : Manga(),
         sourceData: source,
@@ -309,4 +310,11 @@ extension M on Pages {
       );
     }).toList();
   }
+}
+
+bool isNovelMedia(Media media, [Source? source]) {
+  if (source?.itemType == ItemType.novel) return true;
+  final fmt = media.format?.toLowerCase();
+  if (fmt != null && fmt.contains('novel')) return true;
+  return false;
 }

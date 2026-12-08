@@ -33,14 +33,16 @@ class MManga {
   });
 
   factory MManga.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] as num?)?.toInt() ??
+        int.tryParse(json['status']?.toString() ?? '');
     return MManga(
-      name: json['name'],
-      link: json['link'],
-      imageUrl: json['imageUrl'],
-      description: json['description'],
-      author: json['author'],
-      artist: json['artist'],
-      status: switch (json['status'] as int?) {
+      name: json['name']?.toString(),
+      link: json['link']?.toString(),
+      imageUrl: json['imageUrl']?.toString(),
+      description: json['description']?.toString(),
+      author: json['author']?.toString(),
+      artist: json['artist']?.toString(),
+      status: switch (rawStatus) {
         0 => Status.ongoing,
         1 => Status.completed,
         2 => Status.onHiatus,
@@ -49,10 +51,16 @@ class MManga {
         _ => Status.unknown,
       },
       genre: (json['genre'] as List?)?.map((e) => e.toString()).toList() ?? [],
-      chapters: json['chapters'] != null
-          ? (json['chapters'] as List).map((e) => MChapter.fromJson(e)).toList()
-          : json['episodes'] != null
-          ? (json['episodes'] as List).map((e) => MChapter.fromJson(e)).toList()
+      chapters: json['chapters'] is List
+          ? (json['chapters'] as List)
+                .whereType<Map>()
+                .map((e) => MChapter.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+          : json['episodes'] is List
+          ? (json['episodes'] as List)
+                .whereType<Map>()
+                .map((e) => MChapter.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
           : [],
     );
   }

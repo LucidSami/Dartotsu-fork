@@ -229,7 +229,7 @@ class LnReaderExtensions extends Extension {
 
       list[i] = list[i]
         ..sourceCode = res.body
-        ..version = s.version
+        ..version = s.versionLast ?? s.version
         ..hasUpdate = false;
       _saveInstalled(list, type);
       state(type).installed.value = List.unmodifiable(list);

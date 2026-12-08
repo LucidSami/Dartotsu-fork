@@ -83,24 +83,29 @@ class ChapterListView extends StatelessWidget {
 
   Widget _buildDescription(ColorScheme theme, BuildContext context) {
     final List<TextSpan> spans = [];
-    if (chapter.dateUpload != null) {
+    final formattedDate = dateFormat(chapter.dateUpload, context: context);
+    final scanlator = chapter.scanlator?.replaceAll('_', ' ').trim();
+    if (formattedDate != null && formattedDate.isNotEmpty) {
       spans.add(
         TextSpan(
-          text: dateFormat(chapter.dateUpload, context: context),
+          text: formattedDate,
         ),
       );
     }
-    if (chapter.dateUpload != null && chapter.scanlator != null) {
+    if (formattedDate != null &&
+        formattedDate.isNotEmpty &&
+        scanlator != null &&
+        scanlator.isNotEmpty) {
       spans.add(
         const TextSpan(
           text: ' • ',
         ),
       );
     }
-    if (chapter.scanlator != null) {
+    if (scanlator != null && scanlator.isNotEmpty) {
       spans.add(
         TextSpan(
-          text: chapter.scanlator?.replaceAll('_', ' ') ?? '',
+          text: scanlator,
         ),
       );
     }

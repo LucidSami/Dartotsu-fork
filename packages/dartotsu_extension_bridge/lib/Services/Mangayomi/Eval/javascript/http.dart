@@ -111,10 +111,12 @@ Future<String> _toHttpResponse(Client client, String method, List args) async {
       : null;
   var request = http.Request(method, Uri.parse(url));
   request.headers.addAll(headers ?? {});
-  if ((request.headers[HttpHeaders.contentTypeHeader]?.contains(
-        "application/json",
-      )) ??
-      false) {
+  final hasJsonContentType = request.headers.entries.any(
+    (e) =>
+        e.key.toLowerCase() == HttpHeaders.contentTypeHeader &&
+        e.value.toLowerCase().contains("application/json"),
+  );
+  if (hasJsonContentType) {
     request.body = body is String ? body : json.encode(body);
     request.headers.addAll(headers ?? {});
     http.StreamedResponse response = await client.send(request);

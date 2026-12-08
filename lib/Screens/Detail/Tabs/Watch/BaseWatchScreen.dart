@@ -111,7 +111,7 @@ abstract class BaseWatchScreen<T extends StatefulWidget> extends State<T> {
                 final isAnime = mediaData.anime != null;
                 final itemType = isAnime
                     ? ItemType.anime
-                    : mediaData.format?.toLowerCase() == 'novel'
+                    : isNovelMedia(mediaData)
                         ? ItemType.novel
                         : ItemType.manga;
                 viewModel.switchManager(itemType, managerId, mediaData);

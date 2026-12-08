@@ -95,8 +95,16 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 handleVideoStream(apiName, url, params, events, sessionToken)
             }
             override fun onCancel(arguments: Any?) {
+                val oldToken = currentVideoStreamToken
+                currentVideoStreamToken = null
+                currentVideoStreamUrl = null
                 videoStreamJob?.cancel()
                 videoStreamJob = null
+                if (oldToken != null) {
+                    scope.launch {
+                        try { call("cancelRequest", oldToken) } catch (_: Throwable) {}
+                    }
+                }
             }
         })
 
@@ -118,8 +126,16 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 handleAniyomiVideoStream(sourceId, epMap, params, events, sessionToken)
             }
             override fun onCancel(arguments: Any?) {
+                val oldToken = currentAniyomiVideoStreamToken
+                currentAniyomiVideoStreamToken = null
+                currentAniyomiVideoStreamUrl = null
                 aniyomiVideoStreamJob?.cancel()
                 aniyomiVideoStreamJob = null
+                if (oldToken != null) {
+                    scope.launch {
+                        try { call("cancelRequest", oldToken) } catch (_: Throwable) {}
+                    }
+                }
             }
         })
 
@@ -240,7 +256,9 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
 
                         // Delete any old cached APKs and dex caches so fresh classes are loaded
                         ctx.filesDir.listFiles()?.forEach { file ->
-                            if (file.name.startsWith("anymex_runtime_") && file.name.endsWith(".apk")) {
+                            if (file.name != "anymex_runtime_host.apk" &&
+                                file.name.startsWith("anymex_runtime_") &&
+                                file.name.endsWith(".apk")) {
                                 file.setWritable(true)
                                 file.delete()
                             }
@@ -354,7 +372,10 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             if (!isCacheValid) {
                 Log.i(TAG, "Creating new cached APK: $cacheApkName")
                 ctx.filesDir.listFiles()?.forEach { file ->
-                    if (file.name.startsWith("anymex_runtime_") && file.name.endsWith(".apk")) {
+                    if (file.absolutePath != originalApk.absolutePath &&
+                        file.name != "anymex_runtime_host.apk" &&
+                        file.name.startsWith("anymex_runtime_") &&
+                        file.name.endsWith(".apk")) {
                         Log.d(TAG, "Deleting old cached APK: ${file.name}")
                         file.setWritable(true)
                         file.delete()
@@ -913,11 +934,21 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             return
         }
         
-        if (videoStreamJob?.isActive == true && currentVideoStreamToken == sessionToken && currentVideoStreamUrl == url) {
+        if (sessionToken != null &&
+            videoStreamJob?.isActive == true &&
+            currentVideoStreamToken == sessionToken &&
+            currentVideoStreamUrl == url
+        ) {
             Log.d(TAG, "Redundant stream request for token $sessionToken, ignoring.")
             return
         }
 
+        val previousToken = currentVideoStreamToken
+        if (previousToken != null && previousToken != sessionToken) {
+            scope.launch {
+                try { call("cancelRequest", previousToken) } catch (_: Throwable) {}
+            }
+        }
         videoStreamJob?.cancel()
         videoStreamJob = scope.launch {
             currentVideoStreamToken = sessionToken
@@ -1010,7 +1041,8 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         }
 
         val url = episode["url"] as? String ?: ""
-        if (aniyomiVideoStreamJob?.isActive == true &&
+        if (sessionToken != null &&
+            aniyomiVideoStreamJob?.isActive == true &&
             currentAniyomiVideoStreamToken == sessionToken &&
             currentAniyomiVideoStreamUrl == url
         ) {
@@ -1018,6 +1050,12 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             return
         }
 
+        val previousToken = currentAniyomiVideoStreamToken
+        if (previousToken != null && previousToken != sessionToken) {
+            scope.launch {
+                try { call("cancelRequest", previousToken) } catch (_: Throwable) {}
+            }
+        }
         aniyomiVideoStreamJob?.cancel()
         aniyomiVideoStreamJob = scope.launch {
             currentAniyomiVideoStreamToken = sessionToken
@@ -1138,6 +1176,30 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         return result
     }
 
+    private fun jsonToKotlin(value: Any?): Any? {
+        return when (value) {
+            null, org.json.JSONObject.NULL -> null
+            is org.json.JSONObject -> {
+                val map = mutableMapOf<String, Any?>()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    map[key] = jsonToKotlin(value.opt(key))
+                }
+                map
+            }
+            is org.json.JSONArray -> {
+                val list = mutableListOf<Any?>()
+                for (i in 0 until value.length()) {
+                    list.add(jsonToKotlin(value.opt(i)))
+                }
+                list
+            }
+            else -> value
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
     private fun toMapArg(arg: Any?): Map<String, Any?> {
         if (arg == null) return emptyMap()
         if (arg is Map<*, *>) {
@@ -1148,14 +1210,7 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
         if (arg is String && arg.isNotBlank()) {
             try {
                 val json = org.json.JSONObject(arg)
-                val map = mutableMapOf<String, Any?>()
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val value = json.opt(key)
-                    map[key] = if (value === org.json.JSONObject.NULL) null else value
-                }
-                return map
+                return (jsonToKotlin(json) as? Map<String, Any?>) ?: emptyMap()
             } catch (_: Exception) {}
         }
         return emptyMap()

@@ -22,6 +22,8 @@ class MangaWatchScreen extends StatefulWidget {
 
 class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
   late MangaParser _viewModel;
+  final RxInt _selectedChunkIndex = (-1).obs;
+  List<DEpisode>? _lastChunkedChapterList;
 
   @override
   Media get mediaData => widget.mediaData;
@@ -55,7 +57,7 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
           if (chapterList.isEmpty) {
             return Center(
               child: Text(
-                _viewModel.error.value?.message ?? "No episodes found",
+                _viewModel.error.value?.message ?? "No chapters found",
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.bold,
@@ -71,10 +73,12 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
               element.episodeNumber ==
               ((widget.mediaData.userProgress ?? 0) + 1).toString());
 
-          RxInt selectedChunkIndex = (-1).obs;
-          selectedChunkIndex = selectedChunkIndex.value == -1
-              ? initChunkIndex
-              : selectedChunkIndex;
+          if (!identical(_lastChunkedChapterList, chapterList) ||
+              _selectedChunkIndex.value < 0 ||
+              _selectedChunkIndex.value >= chunks.length) {
+            _lastChunkedChapterList = chapterList;
+            _selectedChunkIndex.value = initChunkIndex.value;
+          }
 
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -88,7 +92,7 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
               buildChunkSelector(
                 context,
                 chunks,
-                selectedChunkIndex,
+                _selectedChunkIndex,
                 _viewModel.reversed,
               ),
               Container(
@@ -100,10 +104,13 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
                           .toList()
                       : chunks;
 
+                  final safeIndex = _selectedChunkIndex.value
+                      .clamp(0, reversed.isEmpty ? 0 : reversed.length - 1);
+
                   return ChapterAdaptor(
                     type: _viewModel.viewType.value,
                     source: _viewModel.source.value!,
-                    chapterList: reversed[selectedChunkIndex.value],
+                    chapterList: reversed[safeIndex],
                     mediaData: widget.mediaData,
                   );
                 }),
@@ -122,15 +129,17 @@ class MangaWatchScreenState extends BaseWatchScreen<MangaWatchScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
-            child: Text(
-              getString.chapter(_viewModel.chapterList.value?.length ?? 1),
-              style: const TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+            child: Obx(
+              () => Text(
+                getString.chapter(_viewModel.chapterList.value?.length ?? 1),
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
               ),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
             ),
           ),
           IconButton(

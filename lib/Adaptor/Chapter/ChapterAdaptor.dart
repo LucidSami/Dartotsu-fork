@@ -163,7 +163,7 @@ Future<void> onChapterClick(
   Media mediaData,
   VoidCallback? onChapterClick,
 ) async {
-  final isNovel = mediaData.format?.toLowerCase() == 'novel';
+  final isNovel = isNovelMedia(mediaData, source);
 
   showCustomBottomDialog(
     context,

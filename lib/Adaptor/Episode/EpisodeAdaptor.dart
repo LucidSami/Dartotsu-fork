@@ -208,9 +208,27 @@ class EpisodeAdaptorState extends State<EpisodeAdaptor> {
   }
 }
 
-final Map<String, List<Video>> _videoCache = {};
+class _CachedVideosEntry {
+  final List<Video> videos;
+  final DateTime cachedAt;
+  _CachedVideosEntry(this.videos, this.cachedAt);
+}
+
+const _kVideoCacheTtl = Duration(minutes: 15);
+final Map<String, _CachedVideosEntry> _videoCache = {};
+
+bool _isLocalhostVideoUrl(String rawUrl) {
+  final uri = Uri.tryParse(rawUrl.trim());
+  final host = uri?.host.toLowerCase();
+  return host == 'localhost' || host == '127.0.0.1' || host == '::1';
+}
+
+bool _isVideoPreferred(Video v) => v.extraData?['preferred'] == true;
 
 int _extractResolutionScore(Video v) {
+  final explicitRes = v.extraData?['resolution'];
+  if (explicitRes is int && explicitRes > 0) return explicitRes;
+  if (explicitRes is num && explicitRes > 0) return explicitRes.toInt();
   final haystack = '${v.quality} ${v.title ?? ''}'.toLowerCase();
   if (haystack.contains('2160') || haystack.contains('4k')) return 2160;
   if (haystack.contains('1440') || haystack.contains('2k')) return 1440;
@@ -219,6 +237,46 @@ int _extractResolutionScore(Video v) {
   if (haystack.contains('480')) return 480;
   if (haystack.contains('360')) return 360;
   return 0;
+}
+
+void _mergeSubtitlesAcrossVideos(List<Video> videos) {
+  final allSubtitles = <Track>[];
+  final seenFiles = <String>{};
+
+  for (final video in videos) {
+    if (video.subtitles != null && video.subtitles!.isNotEmpty) {
+      for (final sub in video.subtitles!) {
+        final file = sub.file?.trim();
+        if (file != null && file.isNotEmpty && seenFiles.add(file)) {
+          allSubtitles.add(
+            Track(
+              label: (sub.label?.trim().isNotEmpty == true)
+                  ? sub.label!.trim()
+                  : 'Subtitle',
+              file: file,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  if (allSubtitles.isEmpty) return;
+
+  for (final video in videos) {
+    final current = List<Track>.from(video.subtitles ?? const <Track>[]);
+    final existingFiles = current
+        .map((t) => t.file?.trim())
+        .whereType<String>()
+        .toSet();
+    for (final extSub in allSubtitles) {
+      final f = extSub.file?.trim();
+      if (f != null && f.isNotEmpty && existingFiles.add(f)) {
+        current.add(extSub);
+      }
+    }
+    video.subtitles = current;
+  }
 }
 
 Future<List<Video>> _collectVideosForEpisode(
@@ -298,9 +356,16 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
   }
   final cacheKey =
       "${source.id ?? source.name}-${episode.url ?? episode.episodeNumber}";
-  if (_videoCache.containsKey(cacheKey) && _videoCache[cacheKey]!.isNotEmpty) {
-    episode.servers = _videoCache[cacheKey];
-    return _videoCache[cacheKey]!;
+  final cachedEntry = _videoCache[cacheKey];
+  if (cachedEntry != null &&
+      cachedEntry.videos.isNotEmpty &&
+      DateTime.now().difference(cachedEntry.cachedAt) < _kVideoCacheTtl &&
+      !cachedEntry.videos.any((v) => _isLocalhostVideoUrl(v.url))) {
+    episode.servers = cachedEntry.videos;
+    return cachedEntry.videos;
+  }
+  if (cachedEntry != null) {
+    _videoCache.remove(cacheKey);
   }
 
   final combinedVideos = <Video>[];
@@ -348,11 +413,29 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
   }
 
   if (combinedVideos.isNotEmpty) {
-    combinedVideos.sort(
-      (a, b) => _extractResolutionScore(b).compareTo(_extractResolutionScore(a)),
-    );
-    _videoCache[cacheKey] = combinedVideos;
-    episode.servers = combinedVideos;
+    if (source.methods is CloudStreamSourceMethods) {
+      _mergeSubtitlesAcrossVideos(combinedVideos);
+    }
+    final isAniyomi = source.methods is AniyomiSourceMethods;
+    final indexed = combinedVideos.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final prefA = _isVideoPreferred(a.value) ? 1 : 0;
+      final prefB = _isVideoPreferred(b.value) ? 1 : 0;
+      if (prefA != prefB) return prefB.compareTo(prefA);
+      if (!isAniyomi) {
+        final scoreDiff =
+            _extractResolutionScore(b.value).compareTo(_extractResolutionScore(a.value));
+        if (scoreDiff != 0) return scoreDiff;
+      }
+      return a.key.compareTo(b.key);
+    });
+    final sortedVideos = indexed.map((e) => e.value).toList();
+    final hasLocalhostUrl = sortedVideos.any((v) => _isLocalhostVideoUrl(v.url));
+    if (!hasLocalhostUrl) {
+      _videoCache[cacheKey] = _CachedVideosEntry(sortedVideos, DateTime.now());
+      episode.servers = sortedVideos;
+    }
+    return sortedVideos;
   }
 
   return combinedVideos;
@@ -648,42 +731,6 @@ Widget _buildSourceList(
   VoidCallback? onTapCallback,
 ) {
   final lastSourceKey = "${mediaData.id}-${source.name}-lastSource";
-
-  final allSubtitles = <Track>[];
-  final seenFiles = <String>{};
-
-  for (final video in videos) {
-    if (video.subtitles != null && video.subtitles!.isNotEmpty) {
-      for (final sub in video.subtitles!) {
-        final file = sub.file?.trim();
-        if (file != null && file.isNotEmpty && seenFiles.add(file)) {
-          allSubtitles.add(
-            Track(
-              label: (sub.label?.trim().isNotEmpty == true)
-                  ? sub.label!.trim()
-                  : 'Subtitle',
-              file: file,
-            ),
-          );
-        }
-      }
-    }
-  }
-
-  for (var video in videos) {
-    final current = List<Track>.from(video.subtitles ?? const <Track>[]);
-    final existingFiles = current
-        .map((t) => t.file?.trim())
-        .whereType<String>()
-        .toSet();
-    for (final extSub in allSubtitles) {
-      final f = extSub.file?.trim();
-      if (f != null && f.isNotEmpty && existingFiles.add(f)) {
-        current.add(extSub);
-      }
-    }
-    video.subtitles = current;
-  }
 
   if (videos.isEmpty) {
     return Padding(

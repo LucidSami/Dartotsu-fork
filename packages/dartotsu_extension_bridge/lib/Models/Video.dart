@@ -98,14 +98,34 @@ class Video {
     final extraAllHeaders = (json['extraData'] is Map)
         ? (json['extraData'] as Map)['allHeaders']
         : null;
-    final mergedHeaders = <String, String>{
-      if (json['headers'] is Map)
-        ...(json['headers'] as Map)
-            .map((k, v) => MapEntry(k.toString(), v.toString())),
-      if (extraAllHeaders is Map)
-        ...extraAllHeaders
-            .map((k, v) => MapEntry(k.toString(), v.toString())),
-    };
+    final mergedHeaders = <String, String>{};
+    void putHeader(dynamic rawKey, dynamic rawVal) {
+      if (rawKey == null || rawVal == null) return;
+      final key = rawKey.toString().trim();
+      final val = rawVal.toString().trim();
+      if (key.isEmpty || val.isEmpty) return;
+      final existingKey = mergedHeaders.keys.firstWhere(
+        (k) => k.toLowerCase() == key.toLowerCase(),
+        orElse: () => '',
+      );
+      if (existingKey.isNotEmpty) {
+        mergedHeaders.remove(existingKey);
+      }
+      mergedHeaders[key] = val;
+    }
+
+    if (json['headers'] is Map) {
+      (json['headers'] as Map).forEach(putHeader);
+    }
+    if (extraAllHeaders is Map) {
+      extraAllHeaders.forEach(putHeader);
+    }
+    if (!mergedHeaders.keys.any((k) => k.toLowerCase() == 'referer')) {
+      final topReferer = json['referer']?.toString().trim();
+      if (topReferer != null && topReferer.isNotEmpty) {
+        mergedHeaders['Referer'] = topReferer;
+      }
+    }
 
     return Video(
       videoTitle,

@@ -98,18 +98,42 @@ class SourceNovel extends NovelItem {
     this.chapters,
   });
 
-  factory SourceNovel.fromJson(Map<String, dynamic> json) {
-    final parsedPath = json['path']?.toString() ??
+  factory SourceNovel.fromJson(
+    Map<String, dynamic> json, {
+    String? fallbackPath,
+  }) {
+    final rawPath = json['path']?.toString() ??
         json['novelUrl']?.toString() ??
         json['url']?.toString() ??
-        json['link']?.toString() ??
-        '';
+        json['link']?.toString();
+    final parsedPath = (rawPath != null && rawPath.trim().isNotEmpty)
+        ? rawPath.trim()
+        : (fallbackPath ?? '');
     int pages = 1;
     final rawPages = json['totalPages'];
     if (rawPages is num && rawPages > 0) {
       pages = rawPages.toInt();
     } else if (rawPages is String) {
       pages = int.tryParse(rawPages) ?? 1;
+    }
+    final rawGenres = json['genres'];
+    String? parsedGenres;
+    if (rawGenres is List) {
+      final joined = rawGenres
+          .map((e) => e?.toString().trim() ?? '')
+          .where((e) => e.isNotEmpty)
+          .join(', ');
+      parsedGenres = joined.isEmpty ? null : joined;
+    } else if (rawGenres != null) {
+      final s = rawGenres.toString().trim();
+      parsedGenres = s.isEmpty || s == 'null' ? null : s;
+    }
+    final rawRating = json['rating'];
+    double? parsedRating;
+    if (rawRating is num) {
+      parsedRating = rawRating.toDouble();
+    } else if (rawRating != null) {
+      parsedRating = double.tryParse(rawRating.toString());
     }
     return SourceNovel(
       name: json['name']?.toString() ??
@@ -120,14 +144,12 @@ class SourceNovel extends NovelItem {
       cover: json['cover']?.toString() ??
           json['novelCover']?.toString() ??
           json['image']?.toString(),
-      genres: json['genres']?.toString(),
+      genres: parsedGenres,
       summary: json['summary']?.toString(),
       author: json['author']?.toString(),
       artist: json['artist']?.toString(),
       status: json['status']?.toString(),
-      rating: json['rating'] is double
-          ? json['rating']
-          : (json['rating'] is num ? json['rating'].toDouble() : null),
+      rating: parsedRating,
       totalPages: pages,
       chapters: (json['chapters'] as List<dynamic>?)
           ?.whereType<Map>()

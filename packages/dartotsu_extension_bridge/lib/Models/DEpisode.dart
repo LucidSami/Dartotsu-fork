@@ -6,7 +6,9 @@ class DEpisode {
   String? originalName;
   String? title;
   String? dateUpload;
+  String? originalDateUpload;
   String? scanlator;
+  String? season;
   String? thumbnail;
   String? description;
   bool? filler;
@@ -23,7 +25,9 @@ class DEpisode {
     this.originalName,
     this.title,
     this.dateUpload,
+    this.originalDateUpload,
     this.scanlator,
+    this.season,
     this.thumbnail,
     this.description,
     this.filler,
@@ -34,6 +38,16 @@ class DEpisode {
     this.siblings,
     this.servers,
   });
+
+  static String _formatEpisodeNumber(dynamic raw) {
+    if (raw == null) return '';
+    final parsed = double.tryParse(raw.toString().trim());
+    if (parsed == null) return raw.toString().trim();
+    if (parsed == parsed.toInt()) return parsed.toInt().toString();
+    final str = parsed.toString();
+    final decimalPart = str.contains('.') ? str.split('.').last : '';
+    return decimalPart.length > 6 ? parsed.toStringAsFixed(4) : str;
+  }
 
   factory DEpisode.fromJson(Map<String, dynamic> json) {
     double? episodeNum =
@@ -60,18 +74,21 @@ class DEpisode {
     final rawOrigName = json['original_name']?.toString() ??
         json['originalName']?.toString() ??
         rawName;
+    final rawDate =
+        json['dateUpload']?.toString() ?? json['date_upload']?.toString();
 
     return DEpisode(
       url: json['url']?.toString(),
       name: rawName,
       originalName: rawOrigName,
       title: json['title']?.toString(),
-      dateUpload:
-          json['dateUpload']?.toString() ?? json['date_upload']?.toString(),
+      dateUpload: rawDate,
+      originalDateUpload: rawDate,
       scanlator: json['scanlator']?.toString(),
-      thumbnail: json['thumbnail']?.toString(),
+      season: json['season']?.toString(),
+      thumbnail: (json['thumbnail'] ?? json['preview_url'])?.toString(),
       description: json['description']?.toString(),
-      filler: json['filler'] as bool?,
+      filler: (json['filler'] ?? json['fillermark']) as bool?,
       episodeNumber: episodeStr,
       originalEpisodeNumber: json['episode_number']?.toString() ??
           json['episodeNumber']?.toString() ??
@@ -86,17 +103,32 @@ class DEpisode {
         ? Map<String, dynamic>.from(json['extraData'] as Map)
         : null;
     final episodeGroup = extraData?['episodeGroup']?.toString().trim();
+    final rawSeason = (json['season'] ?? extraData?['season'])?.toString().trim();
+    final validSeason =
+        (rawSeason != null && rawSeason.isNotEmpty && rawSeason != 'null')
+            ? rawSeason
+            : null;
     final rawScanlator = json['scanlator']?.toString().trim();
+    final resolvedScanlator = (rawScanlator != null && rawScanlator.isNotEmpty)
+        ? rawScanlator
+        : (episodeGroup != null && episodeGroup.isNotEmpty)
+            ? episodeGroup
+            : (validSeason != null ? 'Season $validSeason' : null);
+
+    final rawNum = json['episodeNumber'] ?? json['episode'] ?? '1';
+    final formattedNum = _formatEpisodeNumber(rawNum);
+    final rawDate =
+        json['dateUpload']?.toString() ?? json['date_upload']?.toString();
+
     return DEpisode(
       url: (json['dataUrl'] ?? json['url'])?.toString(),
       name: json['name']?.toString(),
       originalName: (json['original_name'] ?? json['name'])?.toString(),
       title: json['title']?.toString(),
-      dateUpload:
-          json['dateUpload']?.toString() ?? json['date_upload']?.toString(),
-      scanlator: (rawScanlator != null && rawScanlator.isNotEmpty)
-          ? rawScanlator
-          : (episodeGroup != null && episodeGroup.isNotEmpty ? episodeGroup : null),
+      dateUpload: rawDate,
+      originalDateUpload: rawDate,
+      scanlator: resolvedScanlator,
+      season: validSeason,
       thumbnail: (json['thumbnail'] ??
               json['posterUrl'] ??
               extraData?['thumbnail'])
@@ -104,10 +136,8 @@ class DEpisode {
       description: json['description']?.toString(),
       memo: (json['memo'] ?? json['description'])?.toString(),
       filler: json['filler'] as bool?,
-      episodeNumber:
-          (json['episodeNumber'] ?? json['episode'] ?? '1').toString(),
-      originalEpisodeNumber:
-          (json['episodeNumber'] ?? json['episode'] ?? '1').toString(),
+      episodeNumber: formattedNum.isNotEmpty ? formattedNum : '1',
+      originalEpisodeNumber: rawNum.toString(),
       rating: json['rating']?.toString(),
     );
   }
@@ -120,6 +150,7 @@ class DEpisode {
     'dateUpload': dateUpload,
     'date_upload': dateUpload,
     'scanlator': scanlator,
+    'season': season,
     'thumbnail': thumbnail,
     'description': description,
     'filler': filler,

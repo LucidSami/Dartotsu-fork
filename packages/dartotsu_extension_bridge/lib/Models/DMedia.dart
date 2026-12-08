@@ -11,6 +11,7 @@ class DMedia {
   String? artist;
   List<String>? genre;
   List<DEpisode>? episodes;
+  String? memo;
 
   DMedia({
     this.title,
@@ -21,6 +22,7 @@ class DMedia {
     this.artist,
     this.genre,
     this.episodes,
+    this.memo,
   });
 
   static String? _sanitizeCover(dynamic raw) {
@@ -55,6 +57,7 @@ class DMedia {
           ? List<String>.from(json['genre'])
           : const [],
       episodes: _parseEpisodes(json['episodes']),
+      memo: json['memo']?.toString(),
     );
   }
 
@@ -67,7 +70,9 @@ class DMedia {
         try {
           final epJson = Map<String, dynamic>.from(e as Map);
           if (mediaTitle != null && mediaTitle.isNotEmpty) {
-            final urlData = (epJson['url'] ?? epJson['data'])?.toString();
+            final urlData =
+                (epJson['dataUrl'] ?? epJson['url'] ?? epJson['data'])
+                    ?.toString();
             if (urlData != null && urlData.trim().startsWith('{')) {
               try {
                 final decoded = jsonDecode(urlData);
@@ -76,6 +81,9 @@ class DMedia {
                   decoded['title'] = mediaTitle;
                   final injected = jsonEncode(decoded);
                   epJson['url'] = injected;
+                  if (epJson.containsKey('dataUrl')) {
+                    epJson['dataUrl'] = injected;
+                  }
                   if (epJson.containsKey('data')) {
                     epJson['data'] = injected;
                   }
@@ -156,5 +164,6 @@ class DMedia {
     'artist': artist,
     'genre': genre,
     'episodes': episodes?.map((e) => e.toJson()).toList(),
+    'memo': memo,
   };
 }

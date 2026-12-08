@@ -41,12 +41,25 @@ class SourceState extends State<Source> {
   @override
   void initState() {
     super.initState();
+    _syncMediaState();
+  }
+
+  @override
+  void didUpdateWidget(Source oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.media != widget.media || oldWidget.isManga != widget.isManga) {
+      _syncMediaState();
+    }
+  }
+
+  void _syncMediaState() {
     if (widget.isManga) {
       chapterList.value = widget.media.manga?.chapters ?? [];
       unModifiedChapterList.value = chapterList.value;
       var uniqueScanlators = {
         for (var element in chapterList.value!)
-          if (element.scanlator != null) element.scanlator!,
+          if (element.scanlator != null && element.scanlator!.trim().isNotEmpty)
+            element.scanlator!.trim(),
       };
 
       scanlator.value = uniqueScanlators.toList();

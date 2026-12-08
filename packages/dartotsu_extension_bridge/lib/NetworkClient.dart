@@ -57,7 +57,7 @@ class MClient {
         : appHttpClient;
     return InterceptedClient.build(
       client: client,
-      interceptors: const [_NetworkContextInterceptor()],
+      interceptors: [_NetworkContextInterceptor(reqcopyWith)],
     );
   }
 }
@@ -78,7 +78,8 @@ final defaultUserAgent = Platform.isAndroid
 /// and feeds observed `Set-Cookie` responses back into the host app's shared
 /// cookie jar so every backend reads/writes the same cookie store.
 class _NetworkContextInterceptor implements HttpInterceptor {
-  const _NetworkContextInterceptor();
+  final Map<String, dynamic>? reqcopyWith;
+  const _NetworkContextInterceptor([this.reqcopyWith]);
 
   @override
   bool shouldInterceptRequest({required BaseRequest request}) => true;
@@ -88,6 +89,22 @@ class _NetworkContextInterceptor implements HttpInterceptor {
 
   @override
   Future<BaseRequest> interceptRequest({required BaseRequest request}) async {
+    final opts = reqcopyWith;
+    if (opts != null) {
+      if (opts['followRedirects'] is bool) {
+        request.followRedirects = opts['followRedirects'] as bool;
+      }
+      if (opts['maxRedirects'] is int) {
+        request.maxRedirects = opts['maxRedirects'] as int;
+      }
+      if (opts['persistentConnection'] is bool) {
+        request.persistentConnection = opts['persistentConnection'] as bool;
+      }
+      if (opts['contentLength'] is int) {
+        request.contentLength = opts['contentLength'] as int;
+      }
+    }
+
     final network = DartotsuExtensionBridge.context.network;
     final headerNames = request.headers.keys.map((k) => k.toLowerCase());
 

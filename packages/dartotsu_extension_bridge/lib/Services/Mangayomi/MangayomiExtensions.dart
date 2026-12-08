@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -219,7 +220,7 @@ class MangayomiExtensions extends Extension {
       installed[index] = installed[index]
         ..sourceCode = sourceCode
         ..sourceCodeUrl = workingUrl
-        ..version = s.version
+        ..version = s.versionLast ?? s.version
         ..hasUpdate = false;
 
       String headers = installed[index].headers ?? '{}';
@@ -330,8 +331,13 @@ class MangayomiExtensions extends Extension {
         .timeout(const Duration(seconds: 10));
 
     if (res.statusCode == 200) {
+      final bytes = res.bodyBytes;
+      final isGzipped = bytes.length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B;
+      final bodyStr = isGzipped
+          ? utf8.decode(gzip.decode(bytes), allowMalformed: true)
+          : res.body;
       var extensions = await compute(_parseExtensions, (
-        res.body,
+        bodyStr,
         indexUrl,
         type,
       ));

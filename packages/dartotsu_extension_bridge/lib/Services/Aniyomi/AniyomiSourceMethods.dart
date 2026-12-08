@@ -13,24 +13,11 @@ class AniyomiSourceMethods<T extends Source> extends BridgeSourceMethods<T> {
   AniyomiSourceMethods(super.source, super.bridge);
 
   static const _platform = MethodChannel('aniyomiExtensionBridge');
+  static const _anymeXChannel = MethodChannel('anymeXBridge');
   static const _videoStreamChannel =
       EventChannel('aniyomiExtensionBridge/videoStream');
 
-  String _sanitizeUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '';
-    var u = raw.trim();
-    final base = (source.baseUrl ?? '').trim().replaceAll(RegExp(r'/+$'), '');
-    if (base.isNotEmpty && u.startsWith(base)) {
-      u = u.substring(base.length);
-    }
-    if (u.startsWith('http://') || u.startsWith('https://')) {
-      return u;
-    }
-    if (u.startsWith('//')) {
-      return 'https:$u';
-    }
-    return u;
-  }
+  static String _sanitizeUrl(String? raw) => raw?.trim() ?? '';
 
   Map<String, dynamic> _sanitizeMedia(DMedia media) => {
     'title': media.title,
@@ -40,18 +27,29 @@ class AniyomiSourceMethods<T extends Source> extends BridgeSourceMethods<T> {
     'author': media.author,
     'artist': media.artist,
     'genre': media.genre,
+    'memo': media.memo,
   };
 
-  Map<String, dynamic> _sanitizeEpisode(DEpisode episode) => {
-    'name': episode.originalName ?? episode.name,
-    'original_name': episode.originalName ?? episode.name,
-    'url': _sanitizeUrl(episode.url),
-    'date_upload': episode.dateUpload,
-    'description': episode.description,
-    'episode_number': episode.originalEpisodeNumber ?? episode.episodeNumber,
-    'scanlator': episode.scanlator,
-    'memo': episode.memo,
-  };
+  @visibleForTesting
+  static Map<String, dynamic> buildSanitizedEpisode(DEpisode episode) {
+    final rawNum = (episode.originalEpisodeNumber ?? episode.episodeNumber).trim();
+    final parsedNum = double.tryParse(rawNum) ?? 0.0;
+    final rawDate = (episode.originalDateUpload ?? episode.dateUpload ?? '').trim();
+    final parsedDate = rawDate.isNotEmpty ? int.tryParse(rawDate) : null;
+    return {
+      'name': episode.originalName ?? episode.name,
+      'original_name': episode.originalName ?? episode.name,
+      'url': _sanitizeUrl(episode.url),
+      'date_upload': parsedDate,
+      'description': episode.description,
+      'episode_number': parsedNum,
+      'scanlator': episode.scanlator,
+      'memo': episode.memo,
+    };
+  }
+
+  Map<String, dynamic> _sanitizeEpisode(DEpisode episode) =>
+      buildSanitizedEpisode(episode);
 
   @override
   Future<DMedia> getDetail(DMedia media) async {
@@ -79,11 +77,13 @@ class AniyomiSourceMethods<T extends Source> extends BridgeSourceMethods<T> {
   Stream<List<Video>> getVideoListStream(DEpisode episode) {
     if (!isAnime || !Platform.isAndroid) return const Stream.empty();
 
+    final token = 'ani_${DateTime.now().microsecondsSinceEpoch}';
     final controller = StreamController<List<Video>>();
     final subscription = _videoStreamChannel.receiveBroadcastStream({
       'sourceId': source.id,
       'isAnime': isAnime,
       'episode': _sanitizeEpisode(episode),
+      'parameters': {'token': token},
     }).listen(
       (event) {
         try {
@@ -112,6 +112,11 @@ class AniyomiSourceMethods<T extends Source> extends BridgeSourceMethods<T> {
 
     controller.onCancel = () {
       subscription.cancel();
+      unawaited(
+        _anymeXChannel
+            .invokeMethod('cancelRequest', {'token': token})
+            .catchError((_) => null),
+      );
     };
 
     return controller.stream;
