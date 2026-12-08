@@ -208,6 +208,34 @@ class _NetworkContextInterceptor implements HttpInterceptor {
       }
     }
 
+    if (response.statusCode == 403 || response.statusCode == 503) {
+      String? headerLookup(String target) {
+        for (final entry in response.headers.entries) {
+          if (entry.key.toLowerCase() == target) return entry.value;
+        }
+        return null;
+      }
+
+      final mitigated = headerLookup('cf-mitigated')?.toLowerCase() ?? '';
+      final server = headerLookup('server')?.toLowerCase() ?? '';
+      final cfRay = headerLookup('cf-ray');
+      var isCloudflare = mitigated == 'challenge' ||
+          (server.contains('cloudflare') && cfRay != null && cfRay.isNotEmpty);
+
+      if (!isCloudflare && server.contains('cloudflare') && response is http.Response) {
+        final lowerBody = response.body.toLowerCase();
+        isCloudflare = lowerBody.contains('challenges.cloudflare.com') ||
+            lowerBody.contains('just a moment') ||
+            lowerBody.contains('cf-browser-verification') ||
+            lowerBody.contains('turnstile');
+      }
+
+      if (isCloudflare) {
+        final challengeUrl = url?.toString() ?? '';
+        throw Exception('CLOUDFLARE_CHALLENGE:$challengeUrl');
+      }
+    }
+
     return response;
   }
 }

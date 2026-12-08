@@ -32,7 +32,7 @@ class CloudflareInterceptor(
     override fun shouldIntercept(response: Response): Boolean {
         val server = response.header("Server")
         val isCloudflareServer = server in SERVER_CHECK || (server != null && SERVER_CHECK.any { server.contains(it, ignoreCase = true) })
-        val isChallenge = response.header("cf-mitigated") == "challenge" ||
+        val isChallenge = response.header("cf-mitigated").equals("challenge", ignoreCase = true) ||
             ((response.code == 403 || response.code == 503) && response.header("cf-ray") != null)
         return isChallenge && isCloudflareServer
     }
@@ -66,8 +66,24 @@ class CloudflareInterceptor(
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
-            resolveWithWebView(request, oldCookie)
-            return chain.proceed(request)
+            val solvedUa = resolveWithWebView(request, oldCookie)
+
+            // Rebuild retry request with freshly solved WebView cookies & UA.
+            val freshCookies = cookieManager.get(request.url)
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString("; ") { "${it.name}=${it.value}" }
+                ?: runCatching {
+                    android.webkit.CookieManager.getInstance().getCookie(request.url.toString())
+                        ?: android.webkit.CookieManager.getInstance().getCookie(hostUrl)
+                }.getOrNull()
+            val retryBuilder = request.newBuilder()
+            if (!freshCookies.isNullOrBlank()) {
+                retryBuilder.header("Cookie", freshCookies)
+            }
+            if (!solvedUa.isNullOrBlank()) {
+                retryBuilder.header("User-Agent", solvedUa)
+            }
+            return chain.proceed(retryBuilder.build())
         } catch (e: CloudflareBypassException) {
             throw IOException("CLOUDFLARE_CHALLENGE:${request.url}", e)
         } catch (e: Exception) {
@@ -76,14 +92,19 @@ class CloudflareInterceptor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?) {
+    private fun resolveWithWebView(originalRequest: Request, oldCookie: Cookie?): String? {
         val latch = CountDownLatch(1)
         var webview: WebView? = null
         var challengeFound = false
         var cloudflareBypassed = false
         val origRequestUrl = originalRequest.url.toString()
+        val host = originalRequest.url.host
+        val hostOrigin = "${originalRequest.url.scheme}://$host"
         val headers = parseHeaders(originalRequest.headers)
         val activity = com.anymex.runtimehost.RuntimeBridge.resolveActivity(context)
+        val usedUa = System.getProperty("anymex.ua.$host")?.takeIf { it.isNotBlank() }
+            ?: originalRequest.header("User-Agent")?.takeIf { it.isNotBlank() }
+            ?: defaultUserAgentProvider()
 
         executor.execute {
             val webViewContext = activity ?: context
@@ -105,9 +126,11 @@ class CloudflareInterceptor(
                     }
                 }
                 try {
-                    android.webkit.CookieManager.getInstance().acceptThirdPartyCookies(this)
+                    val cm = android.webkit.CookieManager.getInstance()
+                    cm.setAcceptCookie(true)
+                    cm.setAcceptThirdPartyCookies(this, true)
                 } catch (_: Throwable) {}
-                settings.userAgentString = defaultUserAgentProvider()
+                settings.userAgentString = usedUa
             }
             webview = wv
 
@@ -129,9 +152,12 @@ class CloudflareInterceptor(
             wv.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     fun isCloudFlareBypassed(): Boolean {
-                        return cookieManager.get(origRequestUrl.toHttpUrl())
+                        val urlCookie = cookieManager.get(origRequestUrl.toHttpUrl())
                             .firstOrNull { it.name == "cf_clearance" }
-                            .let { it != null && it != oldCookie }
+                        val hostCookie = cookieManager.get(hostOrigin.toHttpUrl())
+                            .firstOrNull { it.name == "cf_clearance" }
+                        val found = urlCookie ?: hostCookie
+                        return found != null && found != oldCookie
                     }
 
                     if (isCloudFlareBypassed()) {
@@ -139,7 +165,7 @@ class CloudflareInterceptor(
                         latch.countDown()
                     }
 
-                    if (url == origRequestUrl) {
+                    if (url == origRequestUrl || url == hostOrigin || url == "$hostOrigin/") {
                         if (!challengeFound) {
                             latch.countDown()
                         } else {
@@ -163,7 +189,16 @@ class CloudflareInterceptor(
                     errorResponse: WebResourceResponse?,
                 ) {
                     if (request?.isForMainFrame == true) {
-                        if (errorResponse?.responseHeaders?.get("cf-mitigated") == "challenge") {
+                        val respHeaders = errorResponse?.responseHeaders
+                        val hasMitigated = respHeaders?.entries?.any {
+                            it.key.equals("cf-mitigated", ignoreCase = true) &&
+                                it.value.equals("challenge", ignoreCase = true)
+                        } == true
+                        val hasCfRay = respHeaders?.entries?.any {
+                            it.key.equals("cf-ray", ignoreCase = true)
+                        } == true
+                        val status = errorResponse?.statusCode ?: 0
+                        if (hasMitigated || ((status == 403 || status == 503) && hasCfRay)) {
                             challengeFound = true
                         } else {
                             latch.countDown()
@@ -175,7 +210,7 @@ class CloudflareInterceptor(
             wv.loadUrl(origRequestUrl, headers)
         }
 
-        latch.await(10, TimeUnit.SECONDS)
+        latch.await(15, TimeUnit.SECONDS)
 
         executor.execute {
             webview?.let { wv ->
@@ -192,6 +227,13 @@ class CloudflareInterceptor(
         if (!cloudflareBypassed) {
             throw CloudflareBypassException()
         }
+        try {
+            android.webkit.CookieManager.getInstance().flush()
+        } catch (_: Throwable) {}
+        if (host.isNotBlank() && usedUa.isNotBlank()) {
+            System.setProperty("anymex.ua.$host", usedUa)
+        }
+        return usedUa
     }
 
     companion object {

@@ -64,8 +64,6 @@ internal object AnimeExtensionLoader {
                 val externalDir = File(path, "exts")
                 if (externalDir.exists() && externalDir.absolutePath != privateDir.absolutePath) {
                     val externalApks = externalDir.listFiles()?.filter { it.isFile && it.extension == "apk" } ?: emptyList()
-                    val externalNames = externalApks.map { it.name }.toSet()
-                    privateDir.listFiles()?.forEach { if (it.name !in externalNames) it.delete() }
                     for (src in externalApks) {
                         val dst = File(privateDir, src.name)
                         if (dst.exists() && dst.length() == src.length()) continue
@@ -73,10 +71,16 @@ internal object AnimeExtensionLoader {
                         tmp.outputStream().use { out ->
                             src.inputStream().use { it.copyTo(out) }
                         }
+                        if (dst.exists()) {
+                            dst.setWritable(true, false)
+                            dst.delete()
+                        }
                         if (!tmp.renameTo(dst)) {
                             tmp.delete()
                             throw IOException("Failed to finalize ${dst.name}")
                         }
+                        dst.setReadable(true, false)
+                        dst.setWritable(false, false)
                         dst.setReadOnly()
                     }
                 }

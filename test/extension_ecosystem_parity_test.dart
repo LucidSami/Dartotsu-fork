@@ -1,9 +1,14 @@
 import 'dart:convert';
 
+import 'package:dartotsu/Adaptor/Episode/EpisodeAdaptor.dart';
 import 'package:dartotsu/Api/MyAnimeList/Data/media.dart' as mal;
 import 'package:dartotsu/DataClass/Media.dart';
+import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
 import 'package:dartotsu/Screens/Detail/Tabs/Watch/Anime/AnimeParser.dart';
 import 'package:dartotsu/Screens/Detail/Tabs/Watch/BaseParser.dart';
+import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
+import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/MediaNameAdapter.dart'
+    as name_adapter;
 import 'package:dartotsu_extension_bridge/Models/DEpisode.dart';
 import 'package:dartotsu_extension_bridge/Models/DMedia.dart';
 import 'package:dartotsu_extension_bridge/Models/Source.dart';
@@ -224,6 +229,115 @@ void main() {
       expect(
         BaseParser.responseCacheKey(aniyomiSrc, 42),
         isNot(BaseParser.responseCacheKey(mangayomiSrc, 42)),
+      );
+    });
+  });
+
+  group('Cloudflare & URL resolution parity', () {
+    test('CloudflareHelper.resolveUrl resolves relative media paths against baseUrl', () {
+      expect(
+        CloudflareHelper.resolveUrl('/anime/one-piece', baseUrl: 'https://anizone.to'),
+        'https://anizone.to/anime/one-piece',
+      );
+      expect(
+        CloudflareHelper.resolveUrl('novel/123', baseUrl: 'https://novels.example.com/list'),
+        'https://novels.example.com/novel/123',
+      );
+      expect(
+        CloudflareHelper.resolveUrl(null, baseUrl: 'anizone.to'),
+        'https://anizone.to',
+      );
+    });
+
+    test('CloudflareHelper.extractChallengeUrl and isCloudflareError handle challenge markers', () {
+      final err = Exception('CLOUDFLARE_CHALLENGE:https://example.com/protected/123');
+      expect(CloudflareHelper.isCloudflareError(err), isTrue);
+      expect(
+        CloudflareHelper.extractChallengeUrl(
+          err,
+          fallbackUrl: '/fallback',
+          baseUrl: 'https://other.example.com',
+        ),
+        'https://example.com/protected/123',
+      );
+
+      final genericErr = Exception('HTTP error 403 Forbidden');
+      expect(CloudflareHelper.isCloudflareError(genericErr), isTrue);
+      expect(
+        CloudflareHelper.extractChallengeUrl(
+          genericErr,
+          fallbackUrl: '/chapter/1',
+          baseUrl: 'https://manga.example.com',
+        ),
+        'https://manga.example.com/chapter/1',
+      );
+    });
+  });
+
+  group('Watch & Read LTS hardening', () {
+    test('MediaNameAdapter handles Roman seasons, reordered words, format penalty, and query cleanup', () {
+      expect(name_adapter.MediaNameAdapter.findSeasonNumber('Overlord IV'), 4);
+      expect(
+        name_adapter.MediaNameAdapter.findSeasonNumber('Mob Psycho 100 III (Dub)'),
+        3,
+      );
+      expect(
+        name_adapter.MediaNameAdapter.heavyNormalizeQuery(
+          '[Sub] Re:Zero - Starting Life in Another World!',
+        ),
+        'Re Zero Starting Life in Another World',
+      );
+
+      final reorderedScore = name_adapter.MediaNameAdapter.scoreAgainstTitles(
+        'Frieren Beyond Journey End',
+        ['Beyond Journey End: Frieren'],
+      );
+      expect(reorderedScore, greaterThan(0.85));
+
+      final tvScore = name_adapter.MediaNameAdapter.scoreAgainstTitles(
+        'Kaguya-sama: Love Is War',
+        ['Kaguya-sama: Love Is War'],
+        null,
+        'TV',
+      );
+      final ovaScore = name_adapter.MediaNameAdapter.scoreAgainstTitles(
+        'Kaguya-sama: Love Is War OVA',
+        ['Kaguya-sama: Love Is War'],
+        null,
+        'TV',
+      );
+      expect(tvScore, greaterThan(ovaScore));
+    });
+
+    test('processEpisodes preserves Ep 0/0.5, trusts valid provider numbers, and reverses descending [12..0]', () {
+      final raw = [
+        DEpisode(name: 'Episode 100 Years Later', url: '/ep/2', episodeNumber: '2'),
+        DEpisode(name: 'Episode 1', url: '/ep/1', episodeNumber: '1'),
+        DEpisode(name: 'Special Prologue', url: '/ep/0.5', episodeNumber: '0.5'),
+        DEpisode(name: 'Episode 0 Prologue', url: '/ep/0', episodeNumber: '0'),
+      ];
+
+      final processed = processEpisodes(raw);
+      expect(processed.keys.toList(), ['0', '0.5', '1', '2']);
+      expect(processed['2']!.originalEpisodeNumber, '2');
+      expect(processed['2']!.originalName, 'Episode 100 Years Later');
+      expect(processed['0']!.episodeNumber, '0');
+      expect(processed['0.5']!.episodeNumber, '0.5');
+    });
+
+    test('findBestSourceIndex enforces similarity threshold for AutoSourceMatch', () {
+      final videos = [
+        Video('Vidstreaming (1080p)', 'https://a.example.com/1.m3u8', '1080p'),
+        Video('MegaCloud (720p)', 'https://b.example.com/2.m3u8', '720p'),
+      ];
+
+      expect(
+        findBestSourceIndex(videos, 'Vidstreaming (720p)', AutoSourceMatch.Closest),
+        0,
+      );
+      expect(
+        findBestSourceIndex(videos, 'CompletelyUnrelatedXYZServer99', AutoSourceMatch.Closest),
+        isNull,
       );
     });
   });

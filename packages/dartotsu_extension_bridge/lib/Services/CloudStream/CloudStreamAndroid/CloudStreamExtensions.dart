@@ -421,6 +421,25 @@ class CloudStreamExtensions extends Extension {
     final type = source.itemType ?? ItemType.anime;
 
     if (s.pluginUrl == null || s.pluginUrl!.isEmpty) {
+      final rawAvail = state(type).rawAvailable.value.whereType<CSource>();
+      final sKeys = _sourceMatchKeys(s);
+      CSource? repoMatch;
+      for (final candidate in rawAvail) {
+        if (sKeys.any(_sourceMatchKeys(candidate).contains)) {
+          repoMatch = candidate;
+          break;
+        }
+      }
+      if (repoMatch != null) {
+        s.pluginUrl ??= repoMatch.pluginUrl;
+        s.repo ??= repoMatch.repo;
+        s.version ??= repoMatch.version;
+        s.versionLast ??= repoMatch.versionLast ?? repoMatch.version;
+        s.iconUrl ??= repoMatch.iconUrl;
+      }
+    }
+
+    if (s.pluginUrl == null || s.pluginUrl!.isEmpty) {
       throw Exception("Plugin URL is required for installation.");
     }
 
@@ -483,11 +502,18 @@ class CloudStreamExtensions extends Extension {
         throw Exception("Downloaded plugin is not a valid .cs3 archive");
       }
 
-      final dynamic res = await platform.invokeMethod(
-        'loadPlugin',
-        {'path': file.path},
-      );
-      final bool success = (res is bool) ? res : true;
+      bool success = false;
+      String? loadFailureReason;
+      try {
+        final dynamic res = await platform.invokeMethod(
+          'loadPlugin',
+          {'path': file.path},
+        );
+        success = (res is bool) ? res : true;
+      } on PlatformException catch (e) {
+        success = false;
+        loadFailureReason = e.message ?? e.code;
+      }
 
       if (success) {
         Logger.log("Successfully loaded CloudStream plugin: ${s.name}");
@@ -527,7 +553,11 @@ class CloudStreamExtensions extends Extension {
           avail.value = avail.value.where((e) => e.id != s.id).toList();
         }
       } else {
-        throw Exception("Bridge failed to load plugin");
+        throw Exception(
+          (loadFailureReason != null && loadFailureReason.trim().isNotEmpty)
+              ? loadFailureReason
+              : "Bridge failed to load plugin",
+        );
       }
     } catch (e) {
       if (isFreshInstall && await file.exists()) {

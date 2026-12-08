@@ -28,6 +28,9 @@ object PluginManager {
     const val ONLINE_PLUGINS_FOLDER = "Plugins"
     const val PLUGINS_KEY = "PLUGINS_KEY"
     const val PLUGIN_TAG = "PluginManager"
+
+    @Volatile
+    var lastLoadError: String? = null
     
     private val httpClient: OkHttpClient by lazy { OkHttpClient() }
 
@@ -149,7 +152,9 @@ object PluginManager {
     }
 
     suspend fun loadPlugin(context: Context, file: File): Boolean {
+        lastLoadError = null
         if (!file.exists()) {
+            lastLoadError = "Plugin file does not exist: ${file.absolutePath}"
             Log.w(PLUGIN_TAG, "Plugin file ${file.absolutePath} does not exist.")
             return false
         }
@@ -161,17 +166,21 @@ object PluginManager {
 
         val pluginData = getPluginsOnline().firstOrNull { it.filePath == filePath }
         if (pluginData?.isDisabled == true) {
+            lastLoadError = "Plugin ${file.name} is disabled."
             Log.w(PLUGIN_TAG, "Plugin ${file.absolutePath} is disabled.")
             return false
         }
 
         try {
             Log.i(PLUGIN_TAG, "Loading plugin from ${file.absolutePath}")
+            file.setReadable(true, false)
+            file.setWritable(false, false)
             file.setReadOnly() // Required for Android 14+ to prevent SecurityException
 
             val manifestText = java.util.zip.ZipFile(file).use { zip ->
                 val entry = zip.getEntry("manifest.json") ?: zip.getEntry("plugins.manifest")
                 if (entry == null) {
+                    lastLoadError = "Plugin ${file.name} does not contain manifest.json or plugins.manifest"
                     Log.e(PLUGIN_TAG, "Plugin ${file.name} does not contain manifest.json or plugins.manifest")
                     return false
                 }
@@ -203,6 +212,7 @@ object PluginManager {
                 ?: file.nameWithoutExtension
             val resolvedClassName = (manifest.pluginClassName as String?)?.trim()
             if (resolvedClassName.isNullOrBlank()) {
+                lastLoadError = "Plugin ${file.name} manifest has empty pluginClassName"
                 Log.e(PLUGIN_TAG, "Plugin ${file.name} manifest has empty pluginClassName")
                 return false
             }
@@ -238,11 +248,24 @@ object PluginManager {
                     com.lagradost.cloudstream3.MainActivity.activity = act
                     com.lagradost.cloudstream3.MainActivity.context = act
                 }
-                val loadContext = (context as? AppCompatActivity)
+                val baseLoadContext: Context = (context as? AppCompatActivity)
                     ?: com.anymex.runtimehost.RuntimeBridge.resolveAppCompatActivity(context)
-                    ?: AppCompatActivityWrapper(act ?: context)
+                    ?: act
+                    ?: context
                 withContext(Dispatchers.Main) {
-                    pluginInstance.load(loadContext)
+                    try {
+                        pluginInstance.load(baseLoadContext)
+                    } catch (cce: ClassCastException) {
+                        if (baseLoadContext !is AppCompatActivity &&
+                            (cce.message?.contains("AppCompatActivity") == true ||
+                                cce.message?.contains("FragmentActivity") == true)
+                        ) {
+                            val wrapped = AppCompatActivityWrapper(act ?: context)
+                            pluginInstance.load(wrapped)
+                        } else {
+                            throw cce
+                        }
+                    }
                 }
             } else {
                 withContext(Dispatchers.Main) {
@@ -269,6 +292,7 @@ object PluginManager {
             return true
 
         } catch (e: Throwable) {
+            lastLoadError = "${e.javaClass.simpleName}: ${e.message ?: "Unknown error"}"
             Log.e(PLUGIN_TAG, "Error loading plugin ${file.absolutePath}: ${e.message}", e)
             runCatching { unloadPlugin(filePath) }
             return false
@@ -311,8 +335,9 @@ class AppCompatActivityWrapper(base: Context) : AppCompatActivity() {
     }
 
     override fun getSupportFragmentManager(): androidx.fragment.app.FragmentManager {
-        val hostActivity = (baseContext as? androidx.fragment.app.FragmentActivity)
-            ?: (baseContext as? ContextWrapper)?.baseContext as? androidx.fragment.app.FragmentActivity
+        val base = baseContext
+        val hostActivity = (base as? androidx.fragment.app.FragmentActivity)
+            ?: (base as? ContextWrapper)?.baseContext as? androidx.fragment.app.FragmentActivity
         if (hostActivity != null) {
             return hostActivity.supportFragmentManager
         }
@@ -320,46 +345,56 @@ class AppCompatActivityWrapper(base: Context) : AppCompatActivity() {
     }
 
     override fun isFinishing(): Boolean {
-        val hostActivity = (baseContext as? Activity)
-            ?: (baseContext as? ContextWrapper)?.baseContext as? Activity
+        val base = baseContext ?: return super.isFinishing()
+        val hostActivity = (base as? Activity)
+            ?: (base as? ContextWrapper)?.baseContext as? Activity
         return hostActivity?.isFinishing ?: super.isFinishing()
     }
 
     override fun isDestroyed(): Boolean {
-        val hostActivity = (baseContext as? Activity)
-            ?: (baseContext as? ContextWrapper)?.baseContext as? Activity
+        val base = baseContext ?: return super.isDestroyed()
+        val hostActivity = (base as? Activity)
+            ?: (base as? ContextWrapper)?.baseContext as? Activity
         return hostActivity?.isDestroyed ?: super.isDestroyed()
     }
 
     override fun getApplicationContext(): Context {
-        return baseContext.applicationContext
+        val base = baseContext ?: return super.getApplicationContext()
+        return base.applicationContext
     }
 
     override fun getResources(): android.content.res.Resources {
-        return baseContext.resources
+        val base = baseContext ?: return super.getResources()
+        return base.resources
     }
 
     override fun getAssets(): android.content.res.AssetManager {
-        return baseContext.assets
+        val base = baseContext ?: return super.getAssets()
+        return base.assets
     }
 
     override fun getTheme(): android.content.res.Resources.Theme {
-        return baseContext.theme
+        val base = baseContext ?: return super.getTheme()
+        return base.theme
     }
 
     override fun getPackageName(): String {
-        return baseContext.packageName
+        val base = baseContext ?: return super.getPackageName()
+        return base.packageName
     }
 
     override fun getPackageManager(): android.content.pm.PackageManager {
-        return baseContext.packageManager
+        val base = baseContext ?: return super.getPackageManager()
+        return base.packageManager
     }
 
     override fun getClassLoader(): ClassLoader {
-        return baseContext.classLoader
+        val base = baseContext ?: return super.getClassLoader()
+        return base.classLoader
     }
 
-    override fun getSystemService(name: String): Any {
-        return baseContext.getSystemService(name)
+    override fun getSystemService(name: String): Any? {
+        val base = baseContext ?: return super.getSystemService(name)
+        return base.getSystemService(name)
     }
 }

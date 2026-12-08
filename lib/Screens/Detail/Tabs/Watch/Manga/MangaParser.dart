@@ -142,7 +142,8 @@ class MangaParser extends BaseParser {
             detailErr.toString(),
             challengeUrl: CloudflareHelper.extractChallengeUrl(
               detailErr,
-              fallbackUrl: media.url ?? source.baseUrl,
+              fallbackUrl: media.url,
+              baseUrl: source.baseUrl,
             ),
           );
           chapterList.value = <DEpisode>[];

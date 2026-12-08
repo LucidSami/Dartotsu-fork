@@ -23,7 +23,12 @@ class CloudflareKiller : Interceptor {
         val builder = Headers.Builder()
         try {
             val cookieManager = CookieManager.getInstance()
+            val hostUrl = runCatching {
+                val u = java.net.URI(url)
+                "${u.scheme}://${u.host}"
+            }.getOrNull()
             val cookie = cookieManager.getCookie(url)
+                ?: hostUrl?.let { cookieManager.getCookie(it) }
             if (cookie != null) {
                 val map = parseCookieMap(cookie)
                 val cookieHeaderVal = map.entries.joinToString("; ") { "${it.key}=${it.value}" }
@@ -44,7 +49,7 @@ class CloudflareKiller : Interceptor {
         if (cookieHeaders.size > 0) {
             val builder = request.newBuilder()
             for (i in 0 until cookieHeaders.size) {
-                builder.addHeader(cookieHeaders.name(i), cookieHeaders.value(i))
+                builder.header(cookieHeaders.name(i), cookieHeaders.value(i))
             }
             return chain.proceed(builder.build())
         }

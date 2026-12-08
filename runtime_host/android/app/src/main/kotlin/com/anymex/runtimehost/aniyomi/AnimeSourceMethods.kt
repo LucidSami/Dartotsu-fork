@@ -313,19 +313,31 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
         }
     }
 
+    private fun isCloudflareError(t: Throwable?): Boolean {
+        var cur = t
+        var depth = 0
+        while (cur != null && depth < 8) {
+            val msg = cur.message ?: ""
+            if (msg.contains("CLOUDFLARE_CHALLENGE:", ignoreCase = true) ||
+                cur.javaClass.simpleName.contains("Cloudflare", ignoreCase = true)
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
     override suspend fun getEpisodeList(media: SAnime): List<SEpisode> {
         media.url = normalizeMediaUrl(media.url, baseUrl)
-        val shouldCheckSeasons = media.fetch_type == FetchType.Seasons || hasCustomSeasonSupport(source)
-        val seasons = if (shouldCheckSeasons) {
-            try {
-                source.getSeasonListCompat(media)
-            } catch (e: Throwable) {
-                if (!isUnimplementedError(e)) {
-                    Log.w("AniyomiRuntime", "getSeasonList failed for ${source.name}: ${e.message}")
-                }
-                null
+        val seasons = try {
+            source.getSeasonListCompat(media)
+        } catch (e: Throwable) {
+            if (isCloudflareError(e)) throw e
+            if (!isUnimplementedError(e)) {
+                Log.w("AniyomiRuntime", "getSeasonList failed for ${source.name}: ${e.message}")
             }
-        } else {
             null
         }
         val episodes = fetchSeasonEpisodes(media, seasons)
@@ -494,7 +506,8 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
 
     private suspend fun fetchHosterVideos(
         hostersToFetch: List<Hoster>,
-        onVideoFound: ((Video) -> Unit)? = null
+        onVideoFound: ((Video) -> Unit)? = null,
+        onError: ((Throwable) -> Unit)? = null
     ): List<Video> {
         if (hostersToFetch.isEmpty()) return emptyList()
         return coroutineScope {
@@ -502,17 +515,25 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
                 async(Dispatchers.IO) {
                     val videos = when {
                         !hoster.videoList.isNullOrEmpty() -> hoster.videoList
-                        else -> runCatching { source.getVideoList(hoster) }.getOrElse { emptyList() }
+                        else -> try {
+                            source.getVideoList(hoster)
+                        } catch (e: Throwable) {
+                            onError?.invoke(e)
+                            emptyList()
+                        }
                     }
                     videos.mapNotNull { rawVideo ->
-                        runCatching {
+                        try {
                             val resolved = resolveVideo(rawVideo)
                             val decorated = decorateHosterVideo(hoster, resolved)
                             if (isValidVideo(decorated)) {
                                 onVideoFound?.invoke(decorated)
                                 decorated
                             } else null
-                        }.getOrNull()
+                        } catch (e: Throwable) {
+                            onError?.invoke(e)
+                            null
+                        }
                     }
                 }
             }.awaitAll().flatten()
@@ -521,19 +542,23 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
 
     private suspend fun resolveDirectVideos(
         directVideos: List<Video>,
-        onVideoFound: ((Video) -> Unit)? = null
+        onVideoFound: ((Video) -> Unit)? = null,
+        onError: ((Throwable) -> Unit)? = null
     ): List<Video> {
         if (directVideos.isEmpty()) return emptyList()
         return coroutineScope {
             directVideos.map { rawVideo ->
                 async(Dispatchers.IO) {
-                    runCatching {
+                    try {
                         val resolved = resolveVideo(rawVideo)
                         if (isValidVideo(resolved)) {
                             onVideoFound?.invoke(resolved)
                             resolved
                         } else null
-                    }.getOrNull()
+                    } catch (e: Throwable) {
+                        onError?.invoke(e)
+                        null
+                    }
                 }
             }.awaitAll().filterNotNull()
         }
@@ -552,12 +577,20 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
         episode.url = normalizeMediaUrl(episode.url, baseUrl)
 
         var hosterError: Throwable? = null
+        val cloudflareRef = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val recordError: (Throwable) -> Unit = { err ->
+            if (isCloudflareError(err)) {
+                cloudflareRef.compareAndSet(null, err)
+            }
+        }
+
         val hosters = if (hasCustomHosterSupport(source)) {
             try {
                 source.getHosterList(episode)
             } catch (e: Throwable) {
                 if (!isUnimplementedError(e)) {
                     hosterError = e
+                    recordError(e)
                 }
                 emptyList()
             }
@@ -596,9 +629,14 @@ class AnimeSourceMethods(sourceID: String, langIndex: Int = 0) : AniyomiSourceMe
 
         val hostersToFetch = getActiveHostersToFetch(hosters)
         val collected = coroutineScope {
-            val hosterDeferred = async { fetchHosterVideos(hostersToFetch, emitSafe) }
-            val directDeferred = async { resolveDirectVideos(directVideos, emitSafe) }
+            val hosterDeferred = async { fetchHosterVideos(hostersToFetch, emitSafe, recordError) }
+            val directDeferred = async { resolveDirectVideos(directVideos, emitSafe, recordError) }
             filterAndDeduplicateVideos(directDeferred.await() + hosterDeferred.await())
+        }
+
+        if (collected.isEmpty()) {
+            cloudflareRef.get()?.let { throw it }
+            hosterError?.let { throw it }
         }
 
         runCatching {

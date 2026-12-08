@@ -45,7 +45,11 @@ class CloudflareHelper {
     return _httpStatusRegex.hasMatch(lower);
   }
 
-  static String? extractChallengeUrl(Object? error, {String? fallbackUrl}) {
+  static String? extractChallengeUrl(
+    Object? error, {
+    String? fallbackUrl,
+    String? baseUrl,
+  }) {
     if (error != null) {
       final raw = error.toString();
       final match = _challengeUrlRegex.firstMatch(raw);
@@ -56,7 +60,23 @@ class CloudflareHelper {
         }
       }
     }
-    return normalizeUrl(fallbackUrl);
+    return resolveUrl(fallbackUrl, baseUrl: baseUrl);
+  }
+
+  static String? resolveUrl(String? rawUrl, {String? baseUrl}) {
+    final normalizedBase = normalizeUrl(baseUrl);
+    final trimmed = rawUrl?.trim() ?? '';
+    if (trimmed.isEmpty) return normalizedBase;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return normalizeUrl(trimmed) ?? normalizedBase;
+    }
+    if (normalizedBase != null) {
+      try {
+        final resolved = Uri.parse(normalizedBase).resolve(trimmed).toString();
+        return normalizeUrl(resolved) ?? normalizedBase;
+      } catch (_) {}
+    }
+    return normalizeUrl(trimmed) ?? normalizedBase;
   }
 
   static String? normalizeUrl(String? rawUrl) {
@@ -64,6 +84,7 @@ class CloudflareHelper {
     var trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return null;
     if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      if (trimmed.startsWith('/')) return null;
       trimmed = 'https://$trimmed';
     }
     final uri = Uri.tryParse(trimmed);
@@ -75,6 +96,9 @@ class CloudflareHelper {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.isEmpty) return [url];
     final origins = <String>{url, '${uri.scheme}://${uri.host}'};
+    if (uri.host.startsWith('www.')) {
+      origins.add('${uri.scheme}://${uri.host.substring(4)}');
+    }
     final parts = uri.host.split('.');
     if (parts.length > 2) {
       final parentHost = parts.sublist(1).join('.');
@@ -134,6 +158,9 @@ class CloudflareHelper {
 
     try {
       final webCookieMgr = webview.CookieManager.instance();
+      try {
+        await (webCookieMgr as dynamic).flush();
+      } catch (_) {}
       for (final origin in origins) {
         final cookies = await webCookieMgr.getCookies(
           url: webview.WebUri(origin),

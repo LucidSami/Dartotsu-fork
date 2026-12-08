@@ -24,6 +24,16 @@ class CloudStreamSourceMethods<T extends Source>
     extends BridgeSourceMethods<T> {
   CloudStreamSourceMethods(super.source, super.bridge);
 
+  static bool _isCloudflareError(Object error) {
+    final msg = error.toString();
+    final lower = msg.toLowerCase();
+    return msg.contains('CLOUDFLARE_CHALLENGE:') ||
+        lower.contains('cloudflare') ||
+        lower.contains('cf_clearance') ||
+        lower.contains('just a moment') ||
+        RegExp(r'\b(403|503)\b').hasMatch(lower);
+  }
+
   static const _anymeXChannel = MethodChannel('anymeXBridge');
   static const videoStreamChannel =
       EventChannel('cloudstreamExtensionBridge/videoStream');
@@ -81,6 +91,9 @@ class CloudStreamSourceMethods<T extends Source>
       });
       return compute(_parseCloudStreamVideos, result);
     } catch (e) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       debugPrint('CloudStream getVideoList error: $e');
       return [];
     }

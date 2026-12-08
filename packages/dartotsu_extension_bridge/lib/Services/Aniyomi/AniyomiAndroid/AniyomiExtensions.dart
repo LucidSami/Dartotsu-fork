@@ -19,6 +19,7 @@ import '../../../Settings/KvStore.dart';
 import '../../../dartotsu_extension_bridge.dart';
 import '../../Network.dart';
 import '../../Shared/TachiyomiRepo.dart';
+import '../../Shared/ZipValidation.dart';
 import '../AniyomiSourceMethods.dart';
 import 'Models/Source.dart';
 
@@ -156,39 +157,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
     return stream;
   }
 
-  /// Streams [response] to [file], updating `installProgress[progressId]`
-  /// (ambient GetX state) and calling [report] (this operation's own
-  /// progress stream) as bytes arrive, once the content length is known.
-  Future<void> _writeWithProgress(
-    http.StreamedResponse response,
-    File file,
-    String? progressId,
-    ItemType type,
-    void Function(double) report,
-  ) async {
-    final sink = file.openWrite();
-    final total = response.contentLength;
-    var received = 0;
-
-    try {
-      await for (final chunk in response.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-
-        if (total != null && total > 0) {
-          final fraction = received / total;
-          if (progressId != null) {
-            state(type).installProgress[progressId] = fraction;
-          }
-          report(fraction);
-        }
-      }
-      await sink.flush();
-    } finally {
-      await sink.close();
-    }
-  }
-
   Future<void> _installSourceImpl(
     Source source,
     void Function(double) report,
@@ -214,14 +182,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
       final apkFileName = '$packageName.apk';
 
-      final request = http.Request('GET', Uri.parse(aSource.apkUrl!));
-
-      final response = await _client.send(request);
-
-      if (response.statusCode != 200) {
-        throw Exception('Extension download failed (${response.statusCode})');
-      }
-
       if (isPrivate) {
         final extDir = await DartotsuExtensionBridge.context.getDirectory(
           subPath: 'bridge/aniyomi-extensions/${aSource.itemType?.name ?? 'anime'}',
@@ -233,13 +193,41 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
           throw Exception('Failed to get extension directory');
         }
 
-        // Native AnimeExtensionLoader expects APKs inside 'exts' subdirectory
-        final extsDir = Directory(path.join(extDir.path, 'exts'));
+        // Native loaders expect anime APKs inside 'exts' and manga APKs inside 'exts_manga'
+        final subFolder = type == ItemType.manga ? 'exts_manga' : 'exts';
+        final extsDir = Directory(path.join(extDir.path, subFolder));
         await extsDir.create(recursive: true);
 
         final file = File(path.join(extsDir.path, apkFileName));
 
-        await _writeWithProgress(response, file, progressId, type, report);
+        await downloadPackageFile(
+          _client,
+          aSource.apkUrl!,
+          file.path,
+          onProgress: (received, total) {
+            if (total != null && total > 0) {
+              final fraction = received / total;
+              if (progressId != null) {
+                state(type).installProgress[progressId] = fraction;
+              }
+              report(fraction);
+            }
+          },
+        );
+
+        if (!await hasZipSignature(file)) {
+          try {
+            await file.delete();
+          } catch (_) {}
+          throw Exception('Downloaded extension is not a valid APK archive');
+        }
+
+        try {
+          await platform.invokeMethod<bool>('installSourceInternal', {
+            'apkPath': file.path,
+            'isAnime': type == ItemType.anime,
+          });
+        } catch (_) {}
 
         Logger.log('Installed PRIVATE extension: ${aSource.pkgName}');
       } else {
@@ -247,7 +235,27 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
         final apkFile = File(path.join(tempDir.path, apkFileName));
 
-        await _writeWithProgress(response, apkFile, progressId, type, report);
+        await downloadPackageFile(
+          _client,
+          aSource.apkUrl!,
+          apkFile.path,
+          onProgress: (received, total) {
+            if (total != null && total > 0) {
+              final fraction = received / total;
+              if (progressId != null) {
+                state(type).installProgress[progressId] = fraction;
+              }
+              report(fraction);
+            }
+          },
+        );
+
+        if (!await hasZipSignature(apkFile)) {
+          try {
+            await apkFile.delete();
+          } catch (_) {}
+          throw Exception('Downloaded extension is not a valid APK archive');
+        }
 
         bool installedInternal = false;
         try {
@@ -336,16 +344,27 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         } catch (_) {}
 
         final baseDir = await DartotsuExtensionBridge.context.getDirectory(
-          subPath: 'bridge/aniyomi-extensions/${type.name}/exts',
+          subPath: 'bridge/aniyomi-extensions/${type.name}',
           useSystemPath: false,
           useCustomPath: true,
         );
 
         final apkFileName = s.apkName ?? '$fallbackPkg.apk';
-        final file = File(path.join(baseDir!.path, apkFileName));
-
-        if (await file.exists()) {
-          await file.delete();
+        final primarySub = type == ItemType.manga ? 'exts_manga' : 'exts';
+        final candidatePaths = <String>{
+          if (baseDir != null) path.join(baseDir.path, primarySub, apkFileName),
+          if (baseDir != null && type == ItemType.manga)
+            path.join(baseDir.path, 'exts', apkFileName),
+        };
+        var deletedAny = false;
+        for (final p in candidatePaths) {
+          final file = File(p);
+          if (await file.exists()) {
+            await file.delete();
+            deletedAny = true;
+          }
+        }
+        if (deletedAny) {
           Logger.log('Deleted private extension: ${s.pkgName}');
         } else {
           Logger.log('Private extension file not found: ${s.pkgName}');

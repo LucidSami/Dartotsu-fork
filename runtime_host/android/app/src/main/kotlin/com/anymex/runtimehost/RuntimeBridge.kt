@@ -75,6 +75,22 @@ object RuntimeBridge {
     private val aniyomiIsAnimeRegistry = mutableMapOf<String, Boolean>() 
     private val activeRequests = ConcurrentHashMap<String, Job>()
 
+    private fun isCloudflareThrowable(t: Throwable?): Boolean {
+        var cur = t
+        var depth = 0
+        while (cur != null && depth < 8) {
+            val msg = cur.message ?: ""
+            if (msg.contains("CLOUDFLARE_CHALLENGE:", ignoreCase = true) ||
+                cur.javaClass.simpleName.contains("Cloudflare", ignoreCase = true)
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
     private fun parseMemoObject(raw: Any?): JsonObject? {
         return when (raw) {
             is String -> if (raw.isNotBlank()) runCatching {
@@ -261,9 +277,14 @@ object RuntimeBridge {
                 val baseUrl = (source as? AnimeHttpSource)?.baseUrl.orEmpty()
                 val supportsLatest = (source as? eu.kanade.tachiyomi.animesource.AnimeCatalogueSource)?.supportsLatest ?: false
                 val supportsPopular = source is eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+                val displayName = if (ext.sources.size > 1) {
+                    source.name.takeIf { it.isNotBlank() } ?: ext.name
+                } else {
+                    ext.name.ifBlank { source.name }
+                }
                 mapOf(
                     "id" to source.id.toString(),
-                    "name" to ext.name,
+                    "name" to displayName,
                     "baseUrl" to baseUrl,
                     "lang" to source.lang,
                     "isNsfw" to ext.isNsfw,
@@ -298,9 +319,14 @@ object RuntimeBridge {
                 val baseUrl = (source as? HttpSource)?.baseUrl.orEmpty()
                 val supportsLatest = (source as? eu.kanade.tachiyomi.source.CatalogueSource)?.supportsLatest ?: false
                 val supportsPopular = source is eu.kanade.tachiyomi.source.CatalogueSource
+                val displayName = if (ext.sources.size > 1) {
+                    source.name.takeIf { it.isNotBlank() } ?: ext.name
+                } else {
+                    ext.name.ifBlank { source.name }
+                }
                 mapOf(
                     "id" to source.id.toString(),
-                    "name" to ext.name,
+                    "name" to displayName,
                     "baseUrl" to baseUrl,
                     "lang" to source.lang,
                     "isNsfw" to ext.isNsfw,
@@ -552,14 +578,14 @@ object RuntimeBridge {
             }
             if (details != null) {
                 runCatching { anime.copyFrom(details) }
-            } else if (detailsError?.message?.contains("CLOUDFLARE_CHALLENGE:") == true) {
-                throw detailsError
+            } else if (isCloudflareThrowable(detailsError)) {
+                throw detailsError!!
             }
             val eps = try {
                 if (isAnime) m.getEpisodeList(anime) else m.getChapterList(anime)
             } catch (e: Throwable) {
-                if (detailsError != null && detailsError.message?.contains("CLOUDFLARE_CHALLENGE:") == true) {
-                    throw detailsError
+                if (isCloudflareThrowable(detailsError)) {
+                    throw detailsError!!
                 }
                 throw e
             }
@@ -605,7 +631,7 @@ object RuntimeBridge {
                         "thumbnail" to it.preview_url,
                         "filler" to it.fillermark,
                         "description" to it.summary,
-                        "memo" to (it.memo.takeIf { obj -> obj.isNotEmpty() }?.toString() ?: it.summary)
+                        "memo" to it.memo.takeIf { obj -> obj.isNotEmpty() }?.toString()
                     )
                 }
             )
@@ -689,10 +715,11 @@ object RuntimeBridge {
                     onVideoFound(videoToMap(video, httpSource))
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             if (e !is CancellationException) {
                 Log.e(TAG, "aniyomiGetVideoListStream error: ${e.message}", e)
             }
+            throw e
         } finally {
             if (token != null) activeRequests.remove(token)
         }
@@ -1098,9 +1125,13 @@ object RuntimeBridge {
         true
     }
 
+    @JvmStatic
+    fun csGetLastLoadError(): String? = PluginManager.lastLoadError
+
     fun csLoadPlugin(context: Context, path: String): Boolean {
         val file = File(path)
         if (!file.exists()) {
+            PluginManager.lastLoadError = "Plugin file not found: $path"
             Log.e(TAG, "Plugin file not found: $path")
             return false
         }
@@ -1379,10 +1410,11 @@ object RuntimeBridge {
                 com.anymex.runtimehost.cloudstream.CloudStreamSourceMethods(provider)
                     .loadLinksStream(url, onLinkFound)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             if (e !is kotlinx.coroutines.CancellationException) {
-                Log.e("RuntimeBridge", "Extraction error: ${e.message}")
+                Log.e("RuntimeBridge", "Extraction error: ${e.message}", e)
             }
+            throw e
         } finally {
             if (token != null) activeRequests.remove(token)
         }

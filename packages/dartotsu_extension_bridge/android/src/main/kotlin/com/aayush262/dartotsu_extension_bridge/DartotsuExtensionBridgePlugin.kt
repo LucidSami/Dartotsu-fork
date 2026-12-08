@@ -578,9 +578,28 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                 try {
                     val mgr = android.webkit.CookieManager.getInstance()
                     mgr.setAcceptCookie(true)
+                    val parsedUri = android.net.Uri.parse(url)
+                    val host = parsedUri.host
+                    val scheme = parsedUri.scheme?.takeIf { it.isNotBlank() } ?: "https"
+                    val targets = linkedSetOf(url)
+                    if (!host.isNullOrBlank()) {
+                        targets.add("$scheme://$host")
+                        if (host.startsWith("www.")) {
+                            targets.add("$scheme://${host.removePrefix("www.")}")
+                        }
+                        val parts = host.split(".")
+                        if (parts.size > 2) {
+                            val parentDomain = parts.drop(1).joinToString(".")
+                            if (parentDomain.contains(".")) {
+                                targets.add("$scheme://$parentDomain")
+                            }
+                        }
+                    }
                     val rawCookies = cookieString.split(";").map { it.trim() }.filter { it.isNotEmpty() }
                     for (cookie in rawCookies) {
-                        mgr.setCookie(url, cookie)
+                        for (target in targets) {
+                            mgr.setCookie(target, cookie)
+                        }
                     }
                     mgr.flush()
                     result.success(null)
@@ -591,13 +610,27 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
             "setUserAgent" -> {
                 val url = call.argument<String>("url")
                 val userAgent = call.argument<String>("userAgent")
-                if (url.isNullOrBlank() || userAgent.isNullOrBlank()) {
-                    result.error("INVALID_ARG", "url and userAgent are required", null)
+                if (userAgent.isNullOrBlank()) {
+                    result.error("INVALID_ARG", "userAgent is required", null)
                     return
                 }
                 try {
-                    val host = android.net.Uri.parse(url).host ?: url
-                    System.setProperty("anymex.ua.$host", userAgent)
+                    if (url.isNullOrBlank()) {
+                        System.setProperty("anymex.ua.default", userAgent)
+                    } else {
+                        val host = android.net.Uri.parse(url).host?.takeIf { it.isNotBlank() } ?: url
+                        System.setProperty("anymex.ua.$host", userAgent)
+                        if (host.startsWith("www.")) {
+                            System.setProperty("anymex.ua.${host.removePrefix("www.")}", userAgent)
+                        }
+                        val parts = host.split(".")
+                        if (parts.size > 2) {
+                            val parentDomain = parts.drop(1).joinToString(".")
+                            if (parentDomain.contains(".")) {
+                                System.setProperty("anymex.ua.$parentDomain", userAgent)
+                            }
+                        }
+                    }
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("UA_ERROR", e.message, null)
@@ -862,7 +895,22 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                             ?: return@launch withContext(Dispatchers.Main) {
                                 result.error("INVALID_ARG", "path required", null)
                             }
-                        call("csLoadPlugin", ctx, path)
+                        val loaded = (call("csLoadPlugin", ctx, path) as? Boolean) ?: false
+                        if (!loaded) {
+                            val err = try {
+                                call("csGetLastLoadError") as? String
+                            } catch (_: Throwable) {
+                                null
+                            }
+                            return@launch withContext(Dispatchers.Main) {
+                                result.error(
+                                    "PLUGIN_LOAD_FAILED",
+                                    err ?: "Bridge failed to load plugin",
+                                    null,
+                                )
+                            }
+                        }
+                        true
                     }
                     "search" -> {
                         val args = call.arguments as? Map<*, *>

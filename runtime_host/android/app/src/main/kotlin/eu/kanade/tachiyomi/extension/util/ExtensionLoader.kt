@@ -51,7 +51,7 @@ private const val MANGA_PACKAGE = "tachiyomi.extension"
 internal object ExtensionLoader {
     private const val XX_METADATA_SOURCE_CLASS = ".class"
     private const val XX_METADATA_SOURCE_FACTORY = ".factory"
-    private const val XX_METADATA_NSFW = "n.nsfw"
+    private const val XX_METADATA_NSFW = ".nsfw"
     private const val XX_METADATA_HAS_README = ".hasReadme"
     private const val XX_METADATA_HAS_CHANGELOG = ".hasChangelog"
 
@@ -103,22 +103,30 @@ internal object ExtensionLoader {
             }
 
             if (!path.isNullOrBlank()) {
-                val externalDir = File(path, "exts_manga")
-                if (externalDir.exists() && externalDir.absolutePath != privateDir.absolutePath) {
-                    val externalApks = externalDir.listFiles()?.filter { it.isFile && it.extension == "apk" } ?: emptyList()
-                    val externalNames = externalApks.map { it.name }.toSet()
-                    privateDir.listFiles()?.forEach { if (it.name !in externalNames) it.delete() }
-                    for (src in externalApks) {
-                        val dst = File(privateDir, src.name)
-                        if (dst.exists() && dst.length() == src.length()) continue
-                        val tmp = File(privateDir, "${src.name}.tmp")
-                        tmp.outputStream().use { out ->
-                            src.inputStream().use { it.copyTo(out) }
-                        }
-                        if (!tmp.renameTo(dst)) {
-                            tmp.delete()
-                        } else {
-                            dst.setReadOnly()
+                val candidateDirs = listOf(File(path, "exts_manga"), File(path, "exts"))
+                for (externalDir in candidateDirs) {
+                    if (externalDir.exists() && externalDir.absolutePath != privateDir.absolutePath) {
+                        val externalApks = externalDir.listFiles()?.filter { it.isFile && it.extension == "apk" } ?: emptyList()
+                        for (src in externalApks) {
+                            val pkgInfo = pkgManager.getPackageArchiveInfo(src.absolutePath, PACKAGE_FLAGS)
+                            if (pkgInfo == null || !isPackageAnExtension(MediaType.MANGA, pkgInfo)) continue
+                            val dst = File(privateDir, src.name)
+                            if (dst.exists() && dst.length() == src.length()) continue
+                            val tmp = File(privateDir, "${src.name}.tmp")
+                            tmp.outputStream().use { out ->
+                                src.inputStream().use { it.copyTo(out) }
+                            }
+                            if (dst.exists()) {
+                                dst.setWritable(true, false)
+                                dst.delete()
+                            }
+                            if (!tmp.renameTo(dst)) {
+                                tmp.delete()
+                            } else {
+                                dst.setReadable(true, false)
+                                dst.setWritable(false, false)
+                                dst.setReadOnly()
+                            }
                         }
                     }
                 }
@@ -282,15 +290,24 @@ internal object ExtensionLoader {
             return MangaLoadResult.Error
         }
 
-        val isNsfw = appInfo.metaData.getInt("$MANGA_PACKAGE$XX_METADATA_NSFW") == 1
+        val metaData = appInfo.metaData
+        if (metaData == null) {
+            Logger.log("Manga extension $pkgName has no metadata!", LogLevel.ERROR)
+            return MangaLoadResult.Error
+        }
 
-        val hasReadme = appInfo.metaData.getInt("$MANGA_PACKAGE$XX_METADATA_HAS_README", 0) == 1
+        val isNsfw = metaData.getInt("$MANGA_PACKAGE$XX_METADATA_NSFW") == 1
+
+        val hasReadme = metaData.getInt("$MANGA_PACKAGE$XX_METADATA_HAS_README", 0) == 1
         val hasChangelog =
-            appInfo.metaData.getInt("$MANGA_PACKAGE$XX_METADATA_HAS_CHANGELOG", 0) == 1
+            metaData.getInt("$MANGA_PACKAGE$XX_METADATA_HAS_CHANGELOG", 0) == 1
 
         if (appInfo.sourceDir != null) {
             try {
-                File(appInfo.sourceDir).setReadOnly()
+                val apkFile = File(appInfo.sourceDir)
+                apkFile.setReadable(true, false)
+                apkFile.setWritable(false, false)
+                apkFile.setReadOnly()
             } catch (_: Exception) {}
         }
 
@@ -301,7 +318,7 @@ internal object ExtensionLoader {
             return MangaLoadResult.Error
         }
 
-        val sourceClassString = appInfo.metaData.getString("$MANGA_PACKAGE$XX_METADATA_SOURCE_CLASS")
+        val sourceClassString = metaData.getString("$MANGA_PACKAGE$XX_METADATA_SOURCE_CLASS")
         if (sourceClassString.isNullOrBlank()) {
              Logger.log("Manga extension $pkgName is missing source class metadata", LogLevel.ERROR)
              return MangaLoadResult.Error
@@ -324,6 +341,19 @@ internal object ExtensionLoader {
                         is MangaSource -> listOf(obj)
                         is SourceFactory -> obj.createSources()
                         else -> throw Exception("Unknown source class type! ${obj.javaClass}")
+                    }
+                } catch (_: LinkageError) {
+                    try {
+                        val fallbackClassLoader = PathClassLoader(appInfo.sourceDir, null, ExtensionLoader::class.java.classLoader!!)
+                        when (val obj = Class.forName(it, false, fallbackClassLoader)
+                            .getDeclaredConstructor().newInstance()) {
+                            is MangaSource -> listOf(obj)
+                            is SourceFactory -> obj.createSources()
+                            else -> throw Exception("Unknown source class type! ${obj.javaClass}")
+                        }
+                    } catch (e: Throwable) {
+                        Logger.log("Extension load error: $extName ($it) - ${e.message}", LogLevel.ERROR)
+                        return MangaLoadResult.Error
                     }
                 } catch (e: Throwable) {
                     Logger.log("Extension load error: $extName ($it) - ${e.message}", LogLevel.ERROR)

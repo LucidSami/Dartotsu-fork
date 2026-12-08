@@ -467,12 +467,13 @@ var extension = pluginInstance;
   }
 
   static String _releaseToMillis(String? release) {
-    if (release == null || release.isEmpty) {
-      return DateTime.now().millisecondsSinceEpoch.toString();
+    if (release == null || release.trim().isEmpty) {
+      return '';
     }
-    return DateTime.tryParse(release)?.millisecondsSinceEpoch.toString() ??
-        int.tryParse(release)?.toString() ??
-        DateTime.now().millisecondsSinceEpoch.toString();
+    final trimmed = release.trim();
+    return DateTime.tryParse(trimmed)?.millisecondsSinceEpoch.toString() ??
+        int.tryParse(trimmed)?.toString() ??
+        trimmed;
   }
 
   @override

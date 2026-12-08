@@ -2,10 +2,12 @@ import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:get/get.dart';
 
 import '../../Animation/ScaleAnimation.dart';
 import '../../DataClass/Media.dart';
 import '../../Functions/Function.dart';
+import '../../Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import '../../Screens/Manga/MangaReader/Reader.dart';
 import '../../Screens/Manga/NovelReader/Novelreader.dart';
 import '../../Widgets/CustomBottomDialog.dart';
@@ -161,32 +163,92 @@ Future<void> onChapterClick(
   DEpisode chapter,
   Source source,
   Media mediaData,
-  VoidCallback? onChapterClick,
-) async {
+  VoidCallback? onChapterClick, {
+  bool replaceCurrentRoute = false,
+}) async {
   final isNovel = isNovelMedia(mediaData, source);
+  final navigator = Navigator.of(context);
+  var dialogOpen = true;
 
-  showCustomBottomDialog(
-    context,
-    const CustomBottomDialog(
-      viewList: [Center(child: CircularProgressIndicator())],
-    ),
-  );
+  void showLoadingDialog() {
+    if (!context.mounted) return;
+    dialogOpen = true;
+    showCustomBottomDialog(
+      context,
+      const CustomBottomDialog(
+        viewList: [Center(child: CircularProgressIndicator())],
+      ),
+    );
+  }
+
+  void closeLoadingDialog() {
+    if (dialogOpen && navigator.canPop()) {
+      dialogOpen = false;
+      navigator.pop();
+    }
+  }
+
+  showLoadingDialog();
+
+  Future<T?> runWithCloudflareRetry<T>(Future<T> Function() loader) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await loader();
+      } catch (e) {
+        if (attempt == 0 && CloudflareHelper.isCloudflareError(e)) {
+          closeLoadingDialog();
+          final challengeUrl = CloudflareHelper.extractChallengeUrl(
+            e,
+            fallbackUrl: chapter.url,
+            baseUrl: source.baseUrl,
+          );
+          final bypassContext = context.mounted ? context : Get.context;
+          if (challengeUrl != null &&
+              challengeUrl.isNotEmpty &&
+              bypassContext != null &&
+              bypassContext.mounted) {
+            final solved = await CloudflareHelper.openBypass(
+              bypassContext,
+              url: challengeUrl,
+              title: source.name,
+            );
+            if (solved && context.mounted) {
+              showLoadingDialog();
+              continue;
+            }
+          }
+        }
+        rethrow;
+      }
+    }
+    return null;
+  }
+
+  void pushTarget(Widget targetWidget) {
+    final route = MaterialPageRoute(builder: (_) => targetWidget);
+    if (replaceCurrentRoute) {
+      navigator.pushReplacement(route);
+    } else {
+      navigator.push(route);
+    }
+  }
 
   if (isNovel) {
     try {
-      final content = await source.methods.getNovelContent(chapter);
+      final content = await runWithCloudflareRetry(
+        () => source.methods.getNovelContent(chapter),
+      );
+      closeLoadingDialog();
       if (!context.mounted) return;
 
       onChapterClick?.call();
-      Navigator.pop(context);
 
       if (content == null || content.isEmpty) {
         snackString("Failed to load chapter content");
         return;
       }
 
-      navigateToPage(
-        context,
+      pushTarget(
         NovelReader(
           media: mediaData,
           currentChapter: chapter,
@@ -195,24 +257,27 @@ Future<void> onChapterClick(
         ),
       );
     } catch (e) {
-      if (context.mounted) Navigator.pop(context);
+      closeLoadingDialog();
       snackString("Error loading novel content: $e");
     }
   } else {
     try {
-      final pages = await source.methods.getPageList(chapter);
+      final pages = await runWithCloudflareRetry(
+        () => source.methods.getPageList(chapter),
+      );
+      closeLoadingDialog();
       if (!context.mounted) return;
 
       onChapterClick?.call();
-      Navigator.pop(context);
 
-      if (pages.isEmpty || pages.every((p) => p.url.trim().isEmpty)) {
+      if (pages == null ||
+          pages.isEmpty ||
+          pages.every((p) => p.url.trim().isEmpty)) {
         snackString("No readable pages found for this chapter");
         return;
       }
 
-      navigateToPage(
-        context,
+      pushTarget(
         MediaReader(
           media: mediaData,
           currentChapter: chapter,
@@ -221,7 +286,7 @@ Future<void> onChapterClick(
         ),
       );
     } catch (e) {
-      if (context.mounted) Navigator.pop(context);
+      closeLoadingDialog();
       snackString("Error loading pages: $e");
     }
   }

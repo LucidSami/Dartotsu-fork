@@ -26,6 +26,16 @@ class MangayomiSourceMethods implements SourceMethods {
 
   MangayomiSourceMethods(this.source);
 
+  static bool _isCloudflareError(Object error) {
+    final msg = error.toString();
+    final lower = msg.toLowerCase();
+    return msg.contains('CLOUDFLARE_CHALLENGE:') ||
+        lower.contains('cloudflare') ||
+        lower.contains('cf_clearance') ||
+        lower.contains('just a moment') ||
+        RegExp(r'\b(403|503)\b').hasMatch(lower);
+  }
+
   @override
   Future<DMedia> getDetail(DMedia media) async {
     final service = getExtensionService(source);
@@ -57,6 +67,9 @@ class MangayomiSourceMethods implements SourceMethods {
             epNumStr = parsedNum % 1 == 0
                 ? parsedNum.toInt().toString()
                 : parsedNum.toString();
+          } else if (parsedNum == 0 &&
+              RegExp(r'\b0(?:\.0+)?\b').hasMatch(e.name!)) {
+            epNumStr = '0';
           } else {
             final m = RegExp(
               r'(?:episode|ep\.?|ch\.?|chapter)?\s*(\d+(?:\.\d+)?)',
@@ -71,8 +84,10 @@ class MangayomiSourceMethods implements SourceMethods {
           episodes.add(
             DEpisode(
               name: e.name!,
+              originalName: e.name!,
               url: e.url!,
               episodeNumber: epNumStr,
+              originalEpisodeNumber: epNumStr,
               dateUpload: e.dateUpload,
               scanlator: e.scanlator,
             ),
@@ -156,6 +171,9 @@ class MangayomiSourceMethods implements SourceMethods {
     try {
       data = await service.getPageList(episode.url!);
     } catch (e) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       Logger.log('MangayomiSourceMethods getPageList error: $e');
     } finally {
       releaseExtensionService(source, service);
@@ -188,6 +206,9 @@ class MangayomiSourceMethods implements SourceMethods {
         );
       }).toList();
     } catch (e, st) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       Logger.log('MangayomiSourceMethods getVideoList error: $e\n$st');
       return [];
     } finally {
@@ -230,6 +251,9 @@ class MangayomiSourceMethods implements SourceMethods {
 
       return result;
     } catch (e, st) {
+      if (_isCloudflareError(e)) {
+        rethrow;
+      }
       Logger.log('MangayomiSourceMethods getNovelContent error: $e\n$st');
       return null;
     } finally {

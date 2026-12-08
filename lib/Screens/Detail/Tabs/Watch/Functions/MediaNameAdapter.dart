@@ -68,6 +68,10 @@ class MediaNameAdapter {
     return text.replaceRange(m.start, m.end, '$toggledCased$bed');
   }
 
+  static final RegExp _romanSeasonRegex = RegExp(
+    r'\s+(II|III|IV|V|VI|VII|VIII)(?:\s*(?:\(|\[|$))',
+  );
+
   static int? findSeasonNumber(String text) {
     final m = _seasonRegex.firstMatch(text);
     if (m != null) {
@@ -80,7 +84,38 @@ class MediaNameAdapter {
     if (ordinal != null) {
       return int.tryParse(ordinal.group(1) ?? '');
     }
+    final roman = _romanSeasonRegex.firstMatch(text);
+    if (roman != null) {
+      switch (roman.group(1)) {
+        case 'II':
+          return 2;
+        case 'III':
+          return 3;
+        case 'IV':
+          return 4;
+        case 'V':
+          return 5;
+        case 'VI':
+          return 6;
+        case 'VII':
+          return 7;
+        case 'VIII':
+          return 8;
+      }
+    }
     return int.tryParse(text.trim());
+  }
+
+  /// Strips bracketed tags and punctuation while preserving readable words/numbers
+  /// for fallback queries against strict site search engines.
+  static String heavyNormalizeQuery(String title) {
+    var clean = title.trim();
+    if (clean.isEmpty) return '';
+    clean = clean.replaceAll(RegExp(r'\[[^\]]*\]'), ' ');
+    clean = clean.replaceAll(RegExp(r'\([^\)]*\)'), ' ');
+    clean = clean.replaceAll(RegExp(r'\bseason\s*', caseSensitive: false), '');
+    clean = clean.replaceAll(RegExp(r'[:;\-!?\x27",./\\×☆~]+'), ' ');
+    return clean.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   static double? findEpisodeNumber(String text) {
@@ -146,6 +181,32 @@ class MediaNameAdapter {
     return normalized;
   }
 
+  static int _hybridSimilarity(
+    String a,
+    String b,
+    int Function(String x, String y) ratioFn,
+  ) {
+    if (a.isEmpty || b.isEmpty) return 0;
+    if (a == b) return 100;
+    final r = ratioFn(a, b);
+    final ts = fw.tokenSortRatio(a, b);
+    final bestDirect = r > ts ? r : ts;
+    final tset = fw.tokenSetRatio(a, b);
+    final pr = fw.partialRatio(a, b);
+    final blended = ((tset * 0.40) + (pr * 0.25) + (bestDirect * 0.35)).round();
+    var sim = bestDirect > blended ? bestDirect : blended;
+
+    // Guard against short-prefix inflation (e.g. "One Piece" matching
+    // "One Piece: Episode of East Blue" at 100).
+    final maxLen = a.length > b.length ? a.length : b.length;
+    final minLen = a.length < b.length ? a.length : b.length;
+    final lenRatio = maxLen > 0 ? minLen / maxLen : 1.0;
+    if (lenRatio < 0.65 && bestDirect < 80) {
+      sim = ((bestDirect * 0.65) + (tset * 0.35)).round();
+    }
+    return sim.clamp(0, 100);
+  }
+
   /// Computes a [0..100] match score between [candidate] and [query], accounting
   /// for normalized titles and season-number alignment.
   static int scoreMatch(
@@ -158,7 +219,7 @@ class MediaNameAdapter {
     }
     final rawCand = candidate.trim().toLowerCase();
     final rawQuery = query.trim().toLowerCase();
-    var score = fuzzyRatio(rawCand, rawQuery);
+    var score = _hybridSimilarity(rawCand, rawQuery, fuzzyRatio);
 
     final normCand = normalizeTitle(candidate);
     final normQuery = normalizeTitle(query);
@@ -166,7 +227,7 @@ class MediaNameAdapter {
       if (normCand == normQuery) {
         score = 100;
       } else {
-        final normScore = fuzzyRatio(normCand, normQuery);
+        final normScore = _hybridSimilarity(normCand, normQuery, fuzzyRatio);
         if (normScore > score) score = normScore;
       }
     }
@@ -183,6 +244,10 @@ class MediaNameAdapter {
     r'\b(?:part|cour)\s*(\d+)\b|\b(\d+)(?:st|nd|rd|th)\s+cour\b',
     caseSensitive: false,
   );
+  static final RegExp _specialFormatRegex = RegExp(
+    r'\b(?:movie|film|ova|oad|specials?|recap|summary|mini|chibi)\b',
+    caseSensitive: false,
+  );
 
   static int? findPartNumber(String text) {
     final m = _partCourRegex.firstMatch(text);
@@ -191,11 +256,13 @@ class MediaNameAdapter {
   }
 
   /// Evaluates [candidateTitle] against all non-empty [targetTitles] in `[0.0, 1.0]`,
-  /// taking the best fuzzy match and applying season and part/cour mismatch penalties.
+  /// taking the best hybrid fuzzy match and applying season, part/cour, and format
+  /// mismatch penalties.
   static double scoreAgainstTitles(
     String? candidateTitle,
     Iterable<String> targetTitles, [
     int Function(String a, String b)? fuzzyRatio,
+    String? mediaFormat,
   ]) {
     if (candidateTitle == null || candidateTitle.trim().isEmpty) {
       return 0.0;
@@ -203,6 +270,9 @@ class MediaNameAdapter {
     final ratioFn = fuzzyRatio ?? fw.ratio;
     final candSeason = findSeasonNumber(candidateTitle);
     final candPart = findPartNumber(candidateTitle);
+    final candHasSpecialFormat = _specialFormatRegex.hasMatch(candidateTitle);
+    final formatHasSpecial =
+        mediaFormat != null && _specialFormatRegex.hasMatch(mediaFormat);
     var best = 0.0;
 
     for (final rawTarget in targetTitles) {
@@ -211,14 +281,14 @@ class MediaNameAdapter {
 
       final rawCand = candidateTitle.trim().toLowerCase();
       final lowerTarget = target.toLowerCase();
-      var base = ratioFn(rawCand, lowerTarget);
+      var base = _hybridSimilarity(rawCand, lowerTarget, ratioFn);
       final normCand = normalizeTitle(candidateTitle);
       final normTarget = normalizeTitle(target);
       if (normCand.isNotEmpty && normTarget.isNotEmpty) {
         if (normCand == normTarget) {
           base = 100;
         } else {
-          final normScore = ratioFn(normCand, normTarget);
+          final normScore = _hybridSimilarity(normCand, normTarget, ratioFn);
           if (normScore > base) base = normScore;
         }
       }
@@ -247,6 +317,11 @@ class MediaNameAdapter {
           candPart != null &&
           candPart > 1) {
         score -= 0.20;
+      }
+
+      final targetHasSpecial = _specialFormatRegex.hasMatch(target);
+      if (candHasSpecialFormat && !targetHasSpecial && !formatHasSpecial) {
+        score -= 0.22;
       }
 
       score = score.clamp(0.0, 1.0);

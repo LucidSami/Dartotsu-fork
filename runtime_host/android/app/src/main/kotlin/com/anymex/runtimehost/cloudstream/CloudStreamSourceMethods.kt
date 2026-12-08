@@ -36,6 +36,22 @@ private fun isInvalidData(data: String): Boolean {
     return data.isEmpty() || data == "[]" || data == "about:blank"
 }
 
+private fun isCloudflareThrowable(t: Throwable?): Boolean {
+    var cur = t
+    var depth = 0
+    while (cur != null && depth < 8) {
+        val msg = cur.message ?: ""
+        if (msg.contains("CLOUDFLARE_CHALLENGE:", ignoreCase = true) ||
+            cur.javaClass.simpleName.contains("Cloudflare", ignoreCase = true)
+        ) {
+            return true
+        }
+        cur = cur.cause
+        depth++
+    }
+    return false
+}
+
 class CloudStreamSourceMethods(val provider: MainAPI) {
 
     suspend fun search(query: String, page: Int, throwOnError: Boolean = true): Map<String, Any?> {
@@ -119,6 +135,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
         }
         val links = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
         val subtitles = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
+        var cloudflareError: Exception? = null
 
         try {
             provider.loadLinks(
@@ -142,6 +159,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                 }
             )
         } catch (e: Exception) {
+            if (isCloudflareThrowable(e)) cloudflareError = e
             val isJsonError = e.javaClass.name.contains("JsonParseException") || 
                              e.message?.contains("Unrecognized token") == true ||
                              e.message?.contains("was expecting") == true
@@ -171,6 +189,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                         }
                     )
                 } catch (e2: Exception) {
+                    if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
                     Log.e(TAG, "Wrapped retry failed", e2)
                 }
             } else {
@@ -211,6 +230,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                     smartFallbackSucceeded = links.isNotEmpty()
                 }
             } catch (e: Exception) {
+                if (isCloudflareThrowable(e) && cloudflareError == null) cloudflareError = e
                 Log.e(TAG, "Smart Fallback failed for $data — falling through to loadExtractor", e)
             }
 
@@ -221,9 +241,14 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                         links.add(linkToMap(link, emptyList()))
                     })
                 } catch (e: Exception) {
+                    if (isCloudflareThrowable(e) && cloudflareError == null) cloudflareError = e
                     Log.e(TAG, "Final resort loadExtractor also failed for $data", e)
                 }
             }
+        }
+
+        if (links.isEmpty() && cloudflareError != null) {
+            throw cloudflareError!!
         }
 
         Log.d(TAG, "loadLinks returning ${links.size} links")
@@ -238,6 +263,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
         }
         val subtitles = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
         val linksFound = java.util.concurrent.atomic.AtomicBoolean(false)
+        var cloudflareError: Exception? = null
 
         try {
             provider.loadLinks(
@@ -262,6 +288,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                 }
             )
         } catch (e: Exception) {
+            if (isCloudflareThrowable(e)) cloudflareError = e
             val isJsonError = e.javaClass.name.contains("JsonParseException") || 
                              e.message?.contains("Unrecognized token") == true ||
                              e.message?.contains("was expecting") == true
@@ -292,6 +319,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                         }
                     )
                 } catch (e2: Exception) {
+                    if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
                     Log.e(TAG, "Wrapped retry (stream) failed", e2)
                 }
             } else {
@@ -333,6 +361,7 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                     smartFallbackSucceeded = linksFound.get()
                 }
             } catch (e: Exception) {
+                if (isCloudflareThrowable(e) && cloudflareError == null) cloudflareError = e
                 Log.e(TAG, "Smart Fallback (stream) failed for $data — falling through to loadExtractor", e)
             }
 
@@ -344,9 +373,14 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
                         onLinkFound(linkToMap(link, emptyList()))
                     })
                 } catch (e: Exception) {
+                    if (isCloudflareThrowable(e) && cloudflareError == null) cloudflareError = e
                     Log.e(TAG, "Final resort (stream) loadExtractor also failed for $data", e)
                 }
             }
+        }
+
+        if (!linksFound.get() && cloudflareError != null) {
+            throw cloudflareError!!
         }
 
         Log.d(TAG, "loadLinksStream finished for $data")

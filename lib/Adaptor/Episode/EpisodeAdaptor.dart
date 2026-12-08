@@ -280,6 +280,53 @@ void _mergeSubtitlesAcrossVideos(List<Video> videos) {
   }
 }
 
+String _scopedEpisodePrefKey(Media media, Source source, String suffix) =>
+    "${media.id}-${source.managerId ?? 'ext'}-${source.id ?? source.name}-$suffix";
+
+T? _loadScopedEpisodePref<T>(
+  Media media,
+  Source source,
+  String suffix, {
+  T? defaultValue,
+}) {
+  final scoped = _scopedEpisodePrefKey(media, source, suffix);
+  final current = loadCustomData<T>(scoped);
+  if (current != null) return current;
+  final legacyKey = "${media.id}-${source.name}-$suffix";
+  return loadCustomData<T>(legacyKey, defaultValue: defaultValue);
+}
+
+String _episodeVideoCacheKey(Source source, DEpisode episode) =>
+    "${source.managerId ?? 'ext'}:${source.id ?? source.name}:${episode.url ?? episode.episodeNumber}";
+
+List<Video> _tagVideosWithGroup(
+  List<Video> batch,
+  String? groupLabel, {
+  required bool hasSiblings,
+}) {
+  final cleanGroup = groupLabel?.trim() ?? '';
+  if (!hasSiblings || cleanGroup.isEmpty) return batch;
+  final lowerGroup = cleanGroup.toLowerCase();
+  return batch.map((v) {
+    final baseLabel = (v.title?.trim().isNotEmpty == true)
+        ? v.title!.trim()
+        : v.quality.trim();
+    if (baseLabel.toLowerCase().contains(lowerGroup)) {
+      return v;
+    }
+    return Video(
+      '[$cleanGroup] $baseLabel',
+      v.url,
+      v.quality,
+      headers: v.headers,
+      subtitles: v.subtitles,
+      audios: v.audios,
+      timeStamps: v.timeStamps,
+      extraData: v.extraData,
+    );
+  }).toList();
+}
+
 Future<List<Video>> _collectVideosForEpisode(
   Source source,
   DEpisode episode, {
@@ -298,6 +345,7 @@ Future<List<Video>> _collectVideosForEpisode(
     Timer? overallTimer;
     Timer? idleTimer;
     StreamSubscription<List<Video>>? sub;
+    Object? streamError;
 
     void finish() {
       overallTimer?.cancel();
@@ -325,19 +373,29 @@ Future<List<Video>> _collectVideosForEpisode(
             idleTimer = Timer(const Duration(seconds: 8), finish);
           }
         },
-        onError: (Object _) => finish(),
+        onError: (Object err) {
+          streamError ??= err;
+          finish();
+        },
         onDone: finish,
         cancelOnError: false,
       );
 
       await completer.future;
-    } catch (_) {
+    } catch (e) {
+      streamError ??= e;
     } finally {
       overallTimer.cancel();
       idleTimer?.cancel();
       try {
         await sub?.cancel();
       } catch (_) {}
+    }
+
+    if (streamed.isEmpty &&
+        streamError != null &&
+        CloudflareHelper.isCloudflareError(streamError)) {
+      throw streamError!;
     }
 
     if (streamed.isNotEmpty) {
@@ -355,8 +413,7 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
   if (episode.servers != null && episode.servers!.isNotEmpty) {
     return episode.servers!;
   }
-  final cacheKey =
-      "${source.id ?? source.name}-${episode.url ?? episode.episodeNumber}";
+  final cacheKey = _episodeVideoCacheKey(source, episode);
   final cachedEntry = _videoCache[cacheKey];
   if (cachedEntry != null &&
       cachedEntry.videos.isNotEmpty &&
@@ -371,13 +428,20 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
 
   final combinedVideos = <Video>[];
   final seen = <String>{};
+  Object? cloudflareError;
+  final hasSiblings =
+      episode.siblings != null && episode.siblings!.isNotEmpty;
 
-  void addVideos(List<Video> list) {
-    for (final v in list) {
+  void addVideos(List<Video> list, String? groupLabel) {
+    final tagged = _tagVideosWithGroup(
+      list,
+      groupLabel,
+      hasSiblings: hasSiblings,
+    );
+    for (final v in tagged) {
       final cleanUrl = v.url.trim();
       if (cleanUrl.isEmpty || cleanUrl.toLowerCase() == 'null') continue;
-      final key = "$cleanUrl|${v.title ?? v.quality}";
-      if (seen.add(key)) {
+      if (seen.add(_videoDedupeKey(v))) {
         combinedVideos.add(v);
       }
     }
@@ -390,8 +454,11 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
       episode,
       timeout: const Duration(seconds: 60),
     );
-    addVideos(primaryResults);
+    addVideos(primaryResults, episode.scanlator);
   } catch (e) {
+    if (CloudflareHelper.isCloudflareError(e)) {
+      cloudflareError ??= e;
+    }
     debugPrint("Error fetching videos for episode ${episode.episodeNumber}: $e");
   }
 
@@ -405,12 +472,19 @@ Future<List<Video>> getCombinedVideoList(Source source, DEpisode episode) async 
           sib,
           timeout: const Duration(seconds: 30),
         );
-        addVideos(sibResults);
+        addVideos(sibResults, sib.scanlator);
       } catch (e) {
+        if (CloudflareHelper.isCloudflareError(e)) {
+          cloudflareError ??= e;
+        }
         debugPrint(
             "Error fetching sibling videos for episode ${sib.episodeNumber}: $e");
       }
     }
+  }
+
+  if (combinedVideos.isEmpty && cloudflareError != null) {
+    throw cloudflareError;
   }
 
   if (combinedVideos.isNotEmpty) {
@@ -465,14 +539,17 @@ void onEpisodeClick(
     return;
   }
   servers ??= episode.servers;
-  final lastSourceKey = "${mediaData.id}-${source.name}-lastSource";
-  final autoKey = "${mediaData.id}-${source.name}-autoSource";
+  final lastSourceKey = _scopedEpisodePrefKey(mediaData, source, "lastSource");
+  final autoKey = _scopedEpisodePrefKey(mediaData, source, "autoSource");
 
   final autoSourceMatch =
       AutoSourceMatch.fromJson(loadData(PrefName.autoSourceMatch));
 
-  String? lastSelectedSource = loadCustomData(lastSourceKey);
-  bool autoSelect = loadCustomData(autoKey, defaultValue: false)!;
+  String? lastSelectedSource =
+      _loadScopedEpisodePref<String>(mediaData, source, "lastSource");
+  bool autoSelect =
+      _loadScopedEpisodePref<bool>(mediaData, source, "autoSource", defaultValue: false) ??
+          false;
 
   if (servers != null && servers.isNotEmpty) {
     if (!autoSelect || lastSelectedSource == null) {
@@ -517,32 +594,43 @@ void onEpisodeClick(
     return;
   }
 
-  if (!autoSelect) {
+  if (!autoSelect || lastSelectedSource == null) {
     openSourceSelectionSheet(
         context, episode, source, mediaData, onTapCallback);
     return;
   }
 
-  if (lastSelectedSource == null) {
-    openSourceSelectionSheet(
-        context, episode, source, mediaData, onTapCallback);
-    return;
-  }
-
+  final navigator = Navigator.of(context);
   showAutoSelectingDialog(context, mediaData, autoKey, lastSourceKey);
 
-  final videos = await getCombinedVideoList(source, episode);
+  List<Video> videos = const [];
+  Object? fetchErr;
+  try {
+    videos = await getCombinedVideoList(source, episode);
+  } catch (e) {
+    fetchErr = e;
+  }
 
   if (!context.mounted) return;
+  if (navigator.canPop()) {
+    navigator.pop();
+  }
 
-  if (!loadCustomData(autoKey, defaultValue: false)!) {
+  final stillAuto =
+      _loadScopedEpisodePref<bool>(mediaData, source, "autoSource", defaultValue: false) ??
+          false;
+  if (!stillAuto) {
+    return;
+  }
+
+  if (fetchErr != null || videos.isEmpty) {
+    openSourceSelectionSheet(
+        context, episode, source, mediaData, onTapCallback);
     return;
   }
 
   final index =
       findBestSourceIndex(videos, lastSelectedSource, autoSourceMatch);
-
-  Navigator.pop(context);
 
   if (index == null) {
     saveCustomData(lastSourceKey, null);
@@ -624,7 +712,7 @@ int? findBestSourceIndex(
     }
   }
 
-  return bestIndex >= 0 ? bestIndex : null;
+  return (bestIndex >= 0 && bestScore >= 0.35) ? bestIndex : null;
 }
 
 
@@ -653,6 +741,7 @@ Stream<List<Video>> _streamVideosForEpisode(
 
   Future<void> run() async {
     final targets = <DEpisode>[episode, ...?episode.siblings];
+    final hasSiblings = targets.length > 1;
     final supportsStream =
         Platform.isAndroid &&
         (source.methods is CloudStreamSourceMethods ||
@@ -663,6 +752,8 @@ Stream<List<Video>> _streamVideosForEpisode(
       final item = targets[i];
       final itemTimeout =
           i == 0 ? const Duration(seconds: 60) : const Duration(seconds: 30);
+      var itemEmitted = false;
+      Object? itemStreamError;
 
       if (supportsStream) {
         final done = Completer<void>();
@@ -675,10 +766,18 @@ Stream<List<Video>> _streamVideosForEpisode(
               .listen(
                 (batch) {
                   if (!cancelled && batch.isNotEmpty) {
-                    controller.add(batch);
+                    itemEmitted = true;
+                    controller.add(
+                      _tagVideosWithGroup(
+                        batch,
+                        item.scanlator,
+                        hasSiblings: hasSiblings,
+                      ),
+                    );
                   }
                 },
                 onError: (Object err, StackTrace st) {
+                  itemStreamError ??= err;
                   if (!cancelled) controller.addError(err, st);
                 },
                 onDone: () {
@@ -688,6 +787,7 @@ Stream<List<Video>> _streamVideosForEpisode(
               );
           await done.future;
         } catch (err, st) {
+          itemStreamError ??= err;
           if (!cancelled) controller.addError(err, st);
         } finally {
           timer.cancel();
@@ -696,13 +796,21 @@ Stream<List<Video>> _streamVideosForEpisode(
           } catch (_) {}
           activeSub = null;
         }
-      } else {
+      }
+
+      if (!cancelled && !itemEmitted && itemStreamError == null) {
         try {
           final list = await source.methods
               .getVideoList(item)
               .timeout(itemTimeout, onTimeout: () => <Video>[]);
           if (!cancelled && list.isNotEmpty) {
-            controller.add(list);
+            controller.add(
+              _tagVideosWithGroup(
+                list,
+                item.scanlator,
+                hasSiblings: hasSiblings,
+              ),
+            );
           }
         } catch (err, st) {
           if (!cancelled) controller.addError(err, st);
@@ -774,11 +882,24 @@ class _SourceSelectionSheetState extends State<_SourceSelectionSheet> {
   @override
   void initState() {
     super.initState();
-    _autoKey = "${widget.mediaData.id}-${widget.source.name}-autoSource";
-    _lastSourceKey = "${widget.mediaData.id}-${widget.source.name}-lastSource";
-    _cacheKey =
-        "${widget.source.id ?? widget.source.name}-${widget.episode.url ?? widget.episode.episodeNumber}";
-    _autoSelect = loadCustomData(_autoKey, defaultValue: false) ?? false;
+    _autoKey = _scopedEpisodePrefKey(
+      widget.mediaData,
+      widget.source,
+      "autoSource",
+    );
+    _lastSourceKey = _scopedEpisodePrefKey(
+      widget.mediaData,
+      widget.source,
+      "lastSource",
+    );
+    _cacheKey = _episodeVideoCacheKey(widget.source, widget.episode);
+    _autoSelect = _loadScopedEpisodePref<bool>(
+          widget.mediaData,
+          widget.source,
+          "autoSource",
+          defaultValue: false,
+        ) ??
+        false;
     _startExtraction();
   }
 
@@ -929,10 +1050,10 @@ class _SourceSelectionSheetState extends State<_SourceSelectionSheet> {
 
   Future<void> _verifyCloudflareAndRetry() async {
     final challengeUrl = CloudflareHelper.extractChallengeUrl(
-          _cloudflareError,
-          fallbackUrl: widget.source.baseUrl,
-        ) ??
-        widget.episode.url;
+      _cloudflareError,
+      fallbackUrl: widget.episode.url,
+      baseUrl: widget.source.baseUrl,
+    );
     if (challengeUrl == null || challengeUrl.isEmpty) {
       snackString('No site URL available for Cloudflare verification');
       return;

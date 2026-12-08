@@ -24,7 +24,7 @@ val app: Requests by lazy {
         level = HttpLoggingInterceptor.Level.BASIC
     }
     
-    val client = OkHttpClient.Builder()
+    val clientBuilder = OkHttpClient.Builder()
         .addInterceptor(logging)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -32,31 +32,44 @@ val app: Requests by lazy {
             private val cookieStore = java.util.concurrent.ConcurrentHashMap<String, List<okhttp3.Cookie>>()
             override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
                 cookieStore[url.host] = cookies
+                try {
+                    val cookieManager = android.webkit.CookieManager.getInstance()
+                    val urlStr = url.toString()
+                    cookies.forEach { cookieManager.setCookie(urlStr, it.toString()) }
+                    cookieManager.flush()
+                } catch (_: Throwable) {}
             }
             override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
                 val list = mutableListOf<okhttp3.Cookie>()
-                val memoryCookies = cookieStore[url.host]
-                if (memoryCookies != null) {
-                    list.addAll(memoryCookies)
-                }
                 try {
                     val cookieManager = android.webkit.CookieManager.getInstance()
-                    val cookieString = cookieManager.getCookie(url.toString())
-                    if (!cookieString.isNullOrEmpty()) {
+                    val hostUrl = "${url.scheme}://${url.host}"
+                    val cookieStrings = listOfNotNull(
+                        cookieManager.getCookie(url.toString()),
+                        cookieManager.getCookie(hostUrl),
+                    )
+                    for (cookieString in cookieStrings) {
+                        if (cookieString.isEmpty()) continue
                         cookieString.split(";").forEach { pair ->
                             val cleanPair = pair.trim()
                             if (cleanPair.isNotEmpty()) {
                                 val cookie = okhttp3.Cookie.parse(url, cleanPair)
-                                if (cookie != null) {
-                                    if (list.none { it.name == cookie.name }) {
-                                        list.add(cookie)
-                                    }
+                                if (cookie != null && list.none { it.name == cookie.name }) {
+                                    list.add(cookie)
                                 }
                             }
                         }
                     }
                 } catch (e: Exception) {
                     System.err.println("[Cloudstream-Android] Failed to load cookies from CookieManager: ${e.message}")
+                }
+                val memoryCookies = cookieStore[url.host]
+                if (memoryCookies != null) {
+                    for (cookie in memoryCookies) {
+                        if (list.none { it.name == cookie.name }) {
+                            list.add(cookie)
+                        }
+                    }
                 }
                 return list
             }
@@ -72,6 +85,9 @@ val app: Requests by lazy {
                     customUa = System.getProperty("anymex.ua.$parentDomain")
                 }
             }
+            if (customUa.isNullOrEmpty() && request.header("User-Agent").isNullOrBlank()) {
+                customUa = eu.kanade.tachiyomi.network.NetworkHelper.defaultUserAgentProvider()
+            }
             if (!customUa.isNullOrEmpty()) {
                 val newRequest = request.newBuilder()
                     .header("User-Agent", customUa)
@@ -81,7 +97,22 @@ val app: Requests by lazy {
                 chain.proceed(request)
             }
         }
-        .build()
+
+    runCatching {
+        val ctx = CloudStreamApp.context ?: MainActivity.context
+        if (ctx != null) {
+            val helper = Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>()
+            clientBuilder.addInterceptor(
+                eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor(
+                    ctx.applicationContext,
+                    helper.cookieJar,
+                    eu.kanade.tachiyomi.network.NetworkHelper.Companion::defaultUserAgentProvider,
+                )
+            )
+        }
+    }
+
+    val client = clientBuilder.build()
 
     Requests(
         baseClient = client,

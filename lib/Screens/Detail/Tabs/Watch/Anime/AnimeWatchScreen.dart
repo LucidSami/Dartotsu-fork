@@ -23,6 +23,8 @@ class AnimeWatchScreen extends StatefulWidget {
 
 class AnimeWatchScreenState extends BaseWatchScreen<AnimeWatchScreen> {
   late AnimeParser _viewModel;
+  final RxInt _selectedChunkIndex = (-1).obs;
+  Map<String, DEpisode>? _lastChunkedEpisodeMap;
 
   @override
   Media get mediaData => widget.mediaData;
@@ -81,11 +83,12 @@ class AnimeWatchScreenState extends BaseWatchScreen<AnimeWatchScreen> {
                     element.episodeNumber ==
                     ((widget.mediaData.userProgress ?? 0) + 1).toString());
 
-            RxInt selectedChunkIndex = (-1).obs;
-
-            selectedChunkIndex = selectedChunkIndex.value == -1
-                ? initChunkIndex
-                : selectedChunkIndex;
+            if (!identical(_lastChunkedEpisodeMap, episodeList) ||
+                _selectedChunkIndex.value < 0 ||
+                _selectedChunkIndex.value >= chunks.length) {
+              _lastChunkedEpisodeMap = episodeList;
+              _selectedChunkIndex.value = initChunkIndex.value;
+            }
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,7 +101,7 @@ class AnimeWatchScreenState extends BaseWatchScreen<AnimeWatchScreen> {
                 ChunkSelector(
                   context,
                   chunks,
-                  selectedChunkIndex,
+                  _selectedChunkIndex,
                   _viewModel.reversed,
                 ),
                 Container(
@@ -109,10 +112,12 @@ class AnimeWatchScreenState extends BaseWatchScreen<AnimeWatchScreen> {
                             .map((element) => element.reversed.toList())
                             .toList()
                         : chunks;
+                    final safeIndex = _selectedChunkIndex.value
+                        .clamp(0, reversed.isEmpty ? 0 : reversed.length - 1);
                     return EpisodeAdaptor(
                       type: _viewModel.viewType.value,
                       source: _viewModel.source.value!,
-                      episodeList: reversed[selectedChunkIndex.value],
+                      episodeList: reversed[safeIndex],
                       mediaData: widget.mediaData,
                     );
                   }),

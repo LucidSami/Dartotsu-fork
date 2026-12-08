@@ -134,7 +134,8 @@ class AnimeParser extends BaseParser {
           e.toString(),
           challengeUrl: CloudflareHelper.extractChallengeUrl(
             e,
-            fallbackUrl: media.url ?? source.baseUrl,
+            fallbackUrl: media.url,
+            baseUrl: source.baseUrl,
           ),
         );
         episodeList.value = {};
@@ -239,6 +240,8 @@ class AnimeParser extends BaseParser {
     mediaData.anime?.fillerEpisodes = fillerEpisodesList.value ?? anify;
 
     episodes.forEach((key, episode) {
+      episode.originalName ??= episode.name;
+      episode.originalEpisodeNumber ??= episode.episodeNumber;
       final anifyEp = findMatchingMetadataEpisode(anify, key, episode);
       final kitsuEp = findMatchingMetadataEpisode(kitsu, key, episode);
 
@@ -379,15 +382,61 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
 
   final workingList = List<DEpisode>.from(chapters);
 
-  // Determine if source provided episodes in reverse order (e.g. newest first: Ep 24 ... Ep 1)
-  final firstNum = double.tryParse(workingList.first.episodeNumber) ?? 0.0;
-  final lastNum = double.tryParse(workingList.last.episodeNumber) ?? 0.0;
-  if (workingList.length > 1 && firstNum > lastNum && lastNum > 0.0) {
-    workingList.sort((a, b) {
-      final aN = double.tryParse(a.episodeNumber) ?? 0.0;
-      final bN = double.tryParse(b.episodeNumber) ?? 0.0;
-      return aN.compareTo(bN);
-    });
+  // Preserve extension-provided metadata before any normalization or UI enrichment.
+  for (final ep in workingList) {
+    ep.originalName ??= ep.name;
+    ep.originalEpisodeNumber ??= ep.episodeNumber;
+  }
+
+  // Reverse descending groups (e.g. [12, ..., 1, 0]) in-place without scrambling
+  // multi-season/multi-scanlator sequences.
+  if (workingList.length > 1) {
+    int groupStart = 0;
+    while (groupStart < workingList.length) {
+      final groupTag =
+          (_seasonTagForEpisode(workingList[groupStart]) ??
+                  workingList[groupStart].scanlator ??
+                  '')
+              .toLowerCase();
+      int groupEnd = groupStart + 1;
+      while (groupEnd < workingList.length) {
+        final nextTag =
+            (_seasonTagForEpisode(workingList[groupEnd]) ??
+                    workingList[groupEnd].scanlator ??
+                    '')
+                .toLowerCase();
+        if (nextTag != groupTag) break;
+        groupEnd++;
+      }
+      if (groupEnd - groupStart > 1) {
+        double? probeNum(DEpisode ep) {
+          final p = double.tryParse(ep.episodeNumber.trim());
+          if (p != null && p >= 0.0) return p;
+          return MediaNameAdapter.findEpisodeNumber(ep.name ?? '');
+        }
+
+        int asc = 0;
+        int desc = 0;
+        double? prev;
+        for (var idx = groupStart; idx < groupEnd; idx++) {
+          final cur = probeNum(workingList[idx]);
+          if (cur == null) continue;
+          if (prev != null) {
+            if (cur > prev) asc++;
+            if (cur < prev) desc++;
+          }
+          prev = cur;
+        }
+        if (desc > asc) {
+          final reversedGroup = workingList
+              .sublist(groupStart, groupEnd)
+              .reversed
+              .toList();
+          workingList.setRange(groupStart, groupEnd, reversedGroup);
+        }
+      }
+      groupStart = groupEnd;
+    }
   }
 
   var seenKeys = <String>{};
@@ -415,49 +464,65 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
     final cleanTitle = titleToInspect.trim();
 
     // 1. Season/Episode detection from title using AnymeX robust regexes
-    double? epNumDouble;
+    double? titleEpNum;
     int? detectedSeason;
 
     for (final reg in [
-      RegExp(r'(?:^|[\s_.:\(\[-])S(\d+)[\s:_.-]*E(\d+)(?![\d\w])', caseSensitive: false),
-      RegExp(r'(?:^|[\s_.:\(\[-])Season\s*(\d+)[\s,:-]+(?:Episode|Ep\.?)\s*(\d+)(?![\d\w])', caseSensitive: false),
-      RegExp(r'(?:^|[\s_.:\(\[-])(\d+)x(\d+)(?![\d\w])', caseSensitive: false),
-      RegExp(r'(?:^|[\s_.:\(\[-])S(\d+)[\s:_.-]+(?:Ep\.?|Episode\s+)?(\d+)(?![\d\w])', caseSensitive: false),
+      RegExp(r'(?:^|[\s_.:\(\[-])S(\d+)[\s:_.-]*E(\d+(?:\.\d+)?)(?![\d\w])', caseSensitive: false),
+      RegExp(r'(?:^|[\s_.:\(\[-])Season\s*(\d+)[\s,:-]+(?:Episode|Ep\.?)\s*(\d+(?:\.\d+)?)(?![\d\w])', caseSensitive: false),
+      RegExp(r'(?:^|[\s_.:\(\[-])(\d+)x(\d+(?:\.\d+)?)(?![\d\w])', caseSensitive: false),
+      RegExp(r'(?:^|[\s_.:\(\[-])S(\d+)[\s:_.-]+(?:Ep\.?|Episode\s+)?(\d+(?:\.\d+)?)(?![\d\w])', caseSensitive: false),
     ]) {
       final match = reg.firstMatch(cleanTitle);
       if (match != null) {
         detectedSeason = int.tryParse(match.group(1)!);
-        final ep = int.tryParse(match.group(2)!);
+        final ep = double.tryParse(match.group(2)!);
         if (ep != null) {
-          epNumDouble = ep.toDouble();
+          titleEpNum = ep;
           break;
         }
       }
     }
 
-    if (epNumDouble == null) {
-      final epMatch = RegExp(r'(?:^|[\s_.:\(\[-])(?:Episode|Ep\.?)\s*(\d+(?:\.\d+)?)(?![\d\w])', caseSensitive: false).firstMatch(cleanTitle);
+    if (titleEpNum == null) {
+      final epMatch = RegExp(
+        r'(?:^|[\s_.:\(\[-])(?:Episode|Ep\.?)\s*(\d+(?:\.\d+)?)(?![\d\w])',
+        caseSensitive: false,
+      ).firstMatch(cleanTitle);
       if (epMatch != null) {
-        epNumDouble = double.tryParse(epMatch.group(1)!);
+        titleEpNum = double.tryParse(epMatch.group(1)!);
       }
     }
 
-    if (detectedSeason != null && (episode.scanlator == null || episode.scanlator!.isEmpty)) {
-      episode.scanlator = (detectedSeason == 0) ? 'Specials' : 'Season $detectedSeason';
+    if (detectedSeason != null &&
+        (episode.scanlator == null || episode.scanlator!.isEmpty)) {
+      episode.scanlator =
+          (detectedSeason == 0) ? 'Specials' : 'Season $detectedSeason';
     }
 
-    // 2. If not matched from title, try episode.episodeNumber
-    epNumDouble ??= double.tryParse(episode.episodeNumber);
-
-    // 3. If episode number is invalid, 0, or negative, extract using MediaNameAdapter
-    if (epNumDouble == null || epNumDouble <= 0.0 || (epNumDouble < 1.0 && epNumDouble > 0.0)) {
-      final detectedFromTitle = MediaNameAdapter.findEpisodeNumber(cleanTitle);
-      final detectedFromUrl = detectedFromTitle ?? MediaNameAdapter.findEpisodeNumber(episode.url ?? '');
-      if (detectedFromUrl != null && detectedFromUrl > 0) {
-        epNumDouble = detectedFromUrl;
-      } else if (epNumDouble == null || epNumDouble <= 0.0) {
-        epNumDouble = fallbackCounter.toDouble();
+    // 2. Episode number priority (Dantotsu rule):
+    //    Trust valid positive provider numbers; preserve explicit Ep 0 / 0.5;
+    //    fall back to parsed title/URL/sequential counter when unset (< 0).
+    final providerNum = double.tryParse(episode.episodeNumber.trim());
+    double epNumDouble;
+    if (providerNum != null && providerNum > 0.0) {
+      epNumDouble = providerNum;
+    } else if (providerNum == 0.0) {
+      final explicitZero = RegExp(
+        r'\b0(?:\.0+)?\b|prologue|special|ova|ona|pilot',
+        caseSensitive: false,
+      ).hasMatch(cleanTitle) ||
+          (episode.url != null && RegExp(r'\b0(?:\.0+)?\b').hasMatch(episode.url!));
+      if (explicitZero || titleEpNum == null || titleEpNum == 0.0) {
+        epNumDouble = 0.0;
+      } else {
+        epNumDouble = titleEpNum;
       }
+    } else {
+      epNumDouble = titleEpNum ??
+          MediaNameAdapter.findEpisodeNumber(cleanTitle) ??
+          MediaNameAdapter.findEpisodeNumber(episode.url ?? '') ??
+          fallbackCounter.toDouble();
     }
     fallbackCounter++;
 
@@ -465,7 +530,7 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
         ? epNumDouble.toInt().toString()
         : epNumDouble.toString();
 
-    // Preserve the clean, actual episode number (e.g. "14", not "14.2")
+    // Preserve the clean, actual episode number (e.g. "14", "0", "0.5")
     episode.episodeNumber = formattedNum;
 
     // Detect exact identical clones (same episode number, same scanlator, same URL)
@@ -633,13 +698,15 @@ class MediaNameAdapter {
       if (num != null) return num;
     }
 
-    // 7. General number matching on cleaned text
-    final matches = _numberRegex.allMatches(clean).toList();
-    if (matches.isNotEmpty) {
-      for (final match in matches) {
-        final num = double.tryParse(match.group(1)!);
-        if (num != null) return num;
-      }
+    // 7. General number matching on cleaned text (filter 4-digit years, prefer trailing episode number)
+    final nums = _numberRegex
+        .allMatches(clean)
+        .map((m) => double.tryParse(m.group(1)!))
+        .whereType<double>()
+        .toList();
+    if (nums.isNotEmpty) {
+      final nonYears = nums.where((n) => n < 1900 || n > 2099).toList();
+      return nonYears.isNotEmpty ? nonYears.last : nums.last;
     }
 
     return double.tryParse(text);

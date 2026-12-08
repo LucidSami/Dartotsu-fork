@@ -6,6 +6,7 @@ import '../../../DataClass/Media.dart';
 import '../../../Functions/Function.dart';
 import '../../../Widgets/CustomBottomDialog.dart';
 import '../../Detail/Tabs/Watch/Functions/ChapterOrdering.dart';
+import '../../Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import 'Novelreader.dart';
 
 const List<String> _kNovelFonts = ['Poppins', 'Roboto', 'monospace', 'Serif'];
@@ -87,17 +88,68 @@ class _NovelReaderControllerState extends State<NovelReaderController> {
 
   Future<void> _navigateToChapter(DEpisode chapter, {String? preloaded}) async {
     String? content = preloaded;
+    final navigator = Navigator.of(context);
+    var dialogOpen = false;
 
-    if (content == null) {
+    void showLoading() {
+      if (!mounted || dialogOpen) return;
+      dialogOpen = true;
       showCustomBottomDialog(
         context,
         const CustomBottomDialog(
           viewList: [Center(child: CircularProgressIndicator())],
         ),
       );
-      content = await source.methods.getNovelContent(chapter);
+    }
+
+    void closeLoading() {
+      if (dialogOpen && navigator.canPop()) {
+        dialogOpen = false;
+        navigator.pop();
+      }
+    }
+
+    if (content == null) {
+      showLoading();
+      try {
+        for (var attempt = 0; attempt < 2; attempt++) {
+          try {
+            content = await source.methods.getNovelContent(chapter);
+            break;
+          } catch (e) {
+            if (attempt == 0 && CloudflareHelper.isCloudflareError(e)) {
+              closeLoading();
+              final challengeUrl = CloudflareHelper.extractChallengeUrl(
+                e,
+                fallbackUrl: chapter.url,
+                baseUrl: source.baseUrl,
+              );
+              final bypassCtx = mounted ? context : Get.context;
+              if (challengeUrl != null &&
+                  challengeUrl.isNotEmpty &&
+                  bypassCtx != null &&
+                  bypassCtx.mounted) {
+                final solved = await CloudflareHelper.openBypass(
+                  bypassCtx,
+                  url: challengeUrl,
+                  title: source.name,
+                );
+                if (solved && mounted) {
+                  showLoading();
+                  continue;
+                }
+              }
+            }
+            rethrow;
+          }
+        }
+      } catch (e) {
+        closeLoading();
+        snackString("Error loading chapter content: $e");
+        return;
+      }
+      closeLoading();
       if (!mounted) return;
-      Navigator.pop(context);
     }
 
     if (content == null || content.isEmpty) {
@@ -106,8 +158,7 @@ class _NovelReaderControllerState extends State<NovelReaderController> {
     }
 
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    navigator.pushReplacement(
       MaterialPageRoute(
         builder: (_) => NovelReader(
           media: media,

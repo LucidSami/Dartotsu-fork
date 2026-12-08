@@ -201,7 +201,7 @@ class _ReaderControllerState extends State<ReaderController> {
   }
 
   Widget _buildBottomControls() {
-    var chapterList = media.manga!.chapters!.toList();
+    var chapterList = media.manga?.chapters?.toList() ?? const <DEpisode>[];
     var previous = ChapterOrdering.adjacent(chapterList, currentChapter, -1);
     var next = ChapterOrdering.adjacent(chapterList, currentChapter, 1);
     return Column(
@@ -287,7 +287,8 @@ class _ReaderControllerState extends State<ReaderController> {
                             previous!,
                             source,
                             media,
-                            () => Get.back(),
+                            null,
+                            replaceCurrentRoute: true,
                           );
                         },
                       ),
@@ -340,7 +341,8 @@ class _ReaderControllerState extends State<ReaderController> {
                             next!,
                             source,
                             media,
-                            () => Get.back(),
+                            null,
+                            replaceCurrentRoute: true,
                           );
                         },
                       ),

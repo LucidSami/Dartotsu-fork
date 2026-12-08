@@ -66,7 +66,11 @@ abstract class BaseParser extends GetxController {
           sortedSources.where((s) => s is! AnimeLocalSource).toList();
 
       final currentSourceExists = source.value != null &&
-          sortedSources.any((s) => s.id == source.value!.id);
+          sortedSources.any(
+            (s) =>
+                s.id == source.value!.id &&
+                s.managerId == source.value!.managerId,
+          );
       final isCurrentlyLocalOnly =
           source.value == null || source.value is AnimeLocalSource;
       final hasRealSources = nonLocalSources.isNotEmpty;
@@ -88,7 +92,7 @@ abstract class BaseParser extends GetxController {
               sortedSources.where((s) => s.name == source.name).length > 1;
 
           return isDuplicateName
-              ? '${source.name!} - ${completeLanguageName(source.lang!.toLowerCase())}'
+              ? '${source.name!} - ${completeLanguageName((source.lang ?? 'all').toLowerCase())}'
               : source.name!;
         }
 
@@ -267,10 +271,12 @@ abstract class BaseParser extends GetxController {
       double bestScore = 0.0;
       Object? lastSearchError;
       Object? cloudflareError;
+      final attemptedQueries = <String>{};
 
       Future<bool> searchCandidate(String queryText) async {
         final cleanQuery = queryText.trim();
         if (cleanQuery.isEmpty) return true;
+        if (!attemptedQueries.add(cleanQuery.toLowerCase())) return true;
         status.value = "Searching : $cleanQuery";
         try {
           final res = await source.methods.search(cleanQuery, 1, []);
@@ -284,11 +290,13 @@ abstract class BaseParser extends GetxController {
               a.title,
               targetTitles,
               ratio,
+              mediaData.format,
             );
             final bScore = MediaNameAdapter.scoreAgainstTitles(
               b.title,
               targetTitles,
               ratio,
+              mediaData.format,
             );
             return bScore.compareTo(aScore);
           });
@@ -298,6 +306,7 @@ abstract class BaseParser extends GetxController {
             top.title,
             targetTitles,
             ratio,
+            mediaData.format,
           );
           if (bestMatch == null || topScore > bestScore) {
             bestMatch = top;
@@ -367,7 +376,23 @@ abstract class BaseParser extends GetxController {
         }
       }
 
-      final response = bestMatch;
+      // Phase 5: Heavy-normalized alphanumeric queries for strict site engines
+      if (shouldContinue && (bestMatch == null || bestScore < 0.72)) {
+        final heavyMain = MediaNameAdapter.heavyNormalizeQuery(mainName);
+        if (heavyMain.isNotEmpty) {
+          shouldContinue = await searchCandidate(heavyMain);
+        }
+        if (shouldContinue &&
+            (bestMatch == null || bestScore < 0.80) &&
+            romajiName.isNotEmpty) {
+          final heavyRomaji = MediaNameAdapter.heavyNormalizeQuery(romajiName);
+          if (heavyRomaji.isNotEmpty && heavyRomaji != heavyMain) {
+            shouldContinue = await searchCandidate(heavyRomaji);
+          }
+        }
+      }
+
+      final response = (bestMatch != null && bestScore >= 0.38) ? bestMatch : null;
       if (response != null) {
         error.value = null;
         _saveShowResponse(mediaData, response, source);
@@ -380,7 +405,7 @@ abstract class BaseParser extends GetxController {
           cloudflareError.toString(),
           challengeUrl: CloudflareHelper.extractChallengeUrl(
             cloudflareError,
-            fallbackUrl: source.baseUrl,
+            baseUrl: source.baseUrl,
           ),
         );
         onFinish?.call(null);
@@ -407,7 +432,7 @@ abstract class BaseParser extends GetxController {
           e.toString(),
           challengeUrl: CloudflareHelper.extractChallengeUrl(
             e,
-            fallbackUrl: source.baseUrl,
+            baseUrl: source.baseUrl,
           ),
         );
       } else {

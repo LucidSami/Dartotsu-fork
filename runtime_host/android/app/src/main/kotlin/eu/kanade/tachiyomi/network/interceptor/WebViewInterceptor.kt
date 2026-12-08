@@ -71,7 +71,9 @@ abstract class WebViewInterceptor(
             displayZoomControls = false
         }
         try {
-            CookieManager.getInstance().acceptThirdPartyCookies(this)
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(this, true)
         } catch (_: Throwable) {}
     }
 

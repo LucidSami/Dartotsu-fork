@@ -137,10 +137,10 @@ abstract class BaseWatchScreen<T extends StatefulWidget> extends State<T> {
   Future<void> openCloudflareVerification() async {
     final activeSource = viewModel.source.value;
     if (activeSource == null) return;
-    final targetUrl = viewModel.error.value?.challengeUrl ??
-        viewModel.selectedMedia.value?.url ??
-        activeSource.baseUrl;
-    final normalized = CloudflareHelper.normalizeUrl(targetUrl);
+    final normalized = CloudflareHelper.resolveUrl(
+      viewModel.error.value?.challengeUrl ?? viewModel.selectedMedia.value?.url,
+      baseUrl: activeSource.baseUrl,
+    );
     if (normalized == null) {
       snackString('No website URL available for ${activeSource.name}');
       return;
