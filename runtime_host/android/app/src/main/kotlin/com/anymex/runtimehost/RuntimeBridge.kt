@@ -131,6 +131,7 @@ object RuntimeBridge {
     fun setActivity(activity: Activity?) {
         if (activity != null) {
             lastKnownActivity = WeakReference(activity)
+            com.lagradost.api.setContext(WeakReference(activity))
             com.lagradost.cloudstream3.MainActivity.activity = activity
             com.lagradost.cloudstream3.MainActivity.context = activity
         } else {
@@ -150,9 +151,14 @@ object RuntimeBridge {
             val initialActivity = resolveAppCompatActivity(context) ?: resolveActivity(context)
             if (initialActivity != null) {
                 lastKnownActivity = WeakReference(initialActivity)
+                com.lagradost.api.setContext(WeakReference(initialActivity))
                 com.lagradost.cloudstream3.MainActivity.activity = initialActivity
                 com.lagradost.cloudstream3.MainActivity.context = initialActivity
+            } else {
+                com.lagradost.api.setContext(WeakReference(context.applicationContext))
             }
+        } else {
+            com.lagradost.api.setContext(WeakReference(context.applicationContext))
         }
 
         try {

@@ -24,6 +24,18 @@ import uy.kohesive.injekt.api.get
 import java.io.File
 import kotlin.reflect.KClass
 
+data class PluginData(
+    @JsonProperty("internalName") val internalName: String,
+    @JsonProperty("name") val name: String,
+    @JsonProperty("tvTypes") val tvTypes: List<String>? = null,
+    @JsonProperty("version") val version: Int = 0,
+    @JsonProperty("url") val url: String = "",
+    @JsonProperty("iconUrl") val iconUrl: String? = null,
+    @JsonProperty("filePath") val filePath: String = "",
+    @JsonProperty("isDisabled") val isDisabled: Boolean = false,
+    @JsonProperty("isDownloaded") val isDownloaded: Boolean = false
+)
+
 object PluginManager {
     const val ONLINE_PLUGINS_FOLDER = "Plugins"
     const val PLUGINS_KEY = "PLUGINS_KEY"
@@ -39,18 +51,6 @@ object PluginManager {
     val urlPlugins = lazy {
         getPluginsOnline().map { it.internalName }
     }
-
-    data class PluginData(
-        @JsonProperty("internalName") val internalName: String,
-        @JsonProperty("name") val name: String,
-        @JsonProperty("tvTypes") val tvTypes: List<String>?,
-        @JsonProperty("version") val version: Int,
-        @JsonProperty("url") val url: String,
-        @JsonProperty("iconUrl") val iconUrl: String?,
-        @JsonProperty("filePath") val filePath: String,
-        @JsonProperty("isDisabled") val isDisabled: Boolean,       // For keeping track of plugin states
-        @JsonProperty("isDownloaded") val isDownloaded: Boolean    // For keeping track of plugins being downloaded right now
-    )
 
     data class OnlinePluginData(
         val savedData: PluginData,

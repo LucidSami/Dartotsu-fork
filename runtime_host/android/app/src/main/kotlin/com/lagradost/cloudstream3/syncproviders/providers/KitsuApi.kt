@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.Score
 import com.lagradost.cloudstream3.ShowStatus
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.mvvm.logError
+import com.lagradost.cloudstream3.txt
 import com.lagradost.cloudstream3.syncproviders.*
 import com.lagradost.cloudstream3.ui.SyncWatchType
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
@@ -306,7 +307,7 @@ class KitsuApi: SyncAPI() {
         val listData = getKitsuAnimeListSmart(auth ?: return null)?.groupBy {
             it.attributes.status ?: ""
         }?.map { group ->
-            LibraryList(group.key, group.value.map { it.toLibraryItem() })
+            LibraryList(txt(group.key), group.value.map { it.toLibraryItem() })
         } ?: emptyList()
 
         return LibraryMetadata(listData, null)

@@ -55,9 +55,18 @@ object Coroutines {
     /**
      * Safe to add and remove how you want.
      * If you want to iterate over the list then you need to do:
+     * list.withLock { code here }
+     */
+    fun <T> atomicListOf(vararg items: T): AtomicMutableList<T> {
+        return AtomicMutableList(items.toMutableList())
+    }
+
+    /**
+     * Safe to add and remove how you want.
+     * If you want to iterate over the list then you need to do:
      * synchronized(list) { code here }
      */
     fun <T> threadSafeListOf(vararg items: T): MutableList<T> {
-        return synchronizedList(items.toMutableList())
+        return atomicListOf(*items)
     }
 }

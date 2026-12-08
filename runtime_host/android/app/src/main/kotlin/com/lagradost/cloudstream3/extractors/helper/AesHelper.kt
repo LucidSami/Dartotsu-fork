@@ -15,11 +15,23 @@ object AesHelper {
     private const val HASH = "AES/CBC/PKCS5PADDING"
     private const val KDF = "MD5"
 
+    suspend fun cryptoAESHandler(
+        data: String,
+        pass: ByteArray,
+        encrypt: Boolean = true,
+        padding: Boolean = true,
+    ): String? = cryptoAESHandler(
+        data = data,
+        pass = pass,
+        encrypt = encrypt,
+        padding = if (padding) HASH else "AES/CBC/NoPadding",
+    )
+
     fun cryptoAESHandler(
         data: String,
         pass: ByteArray,
         encrypt: Boolean = true,
-        padding: String = HASH,
+        padding: String,
     ): String? {
         val parse = AppUtils.tryParseJson<AesData>(data) ?: return null
         val (key, iv) = generateKeyAndIv(
