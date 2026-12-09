@@ -1,6 +1,7 @@
 import 'package:dartotsu/Functions/Extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:get/get.dart';
 
 import '../Theme/ThemeManager.dart';
 import 'HomeNavBar.dart';
@@ -15,15 +16,26 @@ class FloatingBottomNavBarMobile extends FloatingBottomNavBar {
   @override
   Widget build(BuildContext context) {
     final navItems = context.currentService().navBarItem;
-    ThemedContainer(
-      context: context,
-      borderRadius: BorderRadius.circular(30.0),
-      padding: const EdgeInsets.all(0),
-      child: const SizedBox(
-        width: 246.0,
-        height: 54.0,
-      ),
-    );
+
+    if (!context.isPhone) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+          child: ThemedContainer(
+            context: context,
+            borderRadius: BorderRadius.circular(30.0),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: navItems
+                  .map((item) => _buildNavItem(item, context))
+                  .toList(),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Positioned(
       bottom: 32.bottomBar(),
       left: 0,

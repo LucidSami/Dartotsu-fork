@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:dartotsu/Adaptor/Media/MediaAdaptor.dart';
 import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 
 import '../../../../../DataClass/Media.dart';
 import '../../../../../Widgets/CustomBottomDialog.dart';
 import '../Functions/CloudflareHelper.dart';
+import '../Functions/MediaNameAdapter.dart';
 
 class WrongTitleDialog extends StatefulWidget {
   final Source source;
@@ -22,6 +24,53 @@ class WrongTitleDialog extends StatefulWidget {
     this.selectedMedia,
     this.onChanged,
   });
+
+  /// Formats bridge / provider exceptions into a concise user-readable error
+  /// string without noisy reflection / coroutine stack traces.
+  @visibleForTesting
+  static String formatErrorMessage(Object error) {
+    String raw;
+    if (error is PlatformException) {
+      final msg = error.message?.trim() ?? '';
+      raw = msg.isNotEmpty ? msg : error.code;
+    } else {
+      raw = error.toString();
+    }
+
+    // Strip wrapping PlatformException(CODE, message, details) if stringified.
+    final platMatch = RegExp(
+      r'^PlatformException\([^,]+,\s*(.+?)(?:,\s*(?:null|Method:.*|[\s\S]*))?\)$',
+    ).firstMatch(raw.trim());
+    if (platMatch != null) {
+      raw = platMatch.group(1)?.trim() ?? raw;
+    }
+
+    // Remove leading generic prefixes & embedded stack frames.
+    final lines = <String>[];
+    for (final line in raw.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.startsWith('at ') ||
+          trimmed.startsWith('#') ||
+          trimmed.startsWith('java.lang.reflect.') ||
+          trimmed.startsWith('Method:')) {
+        break;
+      }
+      if (trimmed == 'Error:' || trimmed == ', null)') continue;
+      lines.add(trimmed);
+    }
+
+    var clean = (lines.isNotEmpty ? lines.join(' ') : raw).trim();
+    clean = clean
+        .replaceFirst(RegExp(r'^(?:Exception|Error)\s*:\s*'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    if (clean.length > 240) {
+      clean = '${clean.substring(0, 237)}...';
+    }
+    return clean.isEmpty ? 'Search failed' : clean;
+  }
 
   @override
   State<WrongTitleDialog> createState() => WrongTitleDialogState();
@@ -41,13 +90,19 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
   void initState() {
     super.initState();
 
-    final initialQuery =
-        widget.selectedMedia?.value?.title ?? widget.mediaData.mainName();
+    final initialQuery = [
+      widget.selectedMedia?.value?.title,
+      widget.mediaData.mainName(),
+      widget.mediaData.nameRomaji,
+    ].firstWhere(
+      (q) => q != null && q.trim().isNotEmpty,
+      orElse: () => '',
+    )!.trim();
 
     textEditingController.text = initialQuery;
-    _lastQuery = initialQuery.trim();
+    _lastQuery = initialQuery;
 
-    searchFuture = _performSearch(_lastQuery!);
+    searchFuture = _performSearch(initialQuery);
   }
 
   @override
@@ -57,13 +112,17 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
     super.dispose();
   }
 
-  Future<Pages?> _performSearch(String query) => widget.source.methods.search(
-        query,
-        1,
-        [],
-      );
+  Future<Pages?> _performSearch(String query) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) {
+      return Pages(list: const [], hasNextPage: false);
+    }
+
+    return widget.source.methods.search(cleanQuery, 1, const []);
+  }
 
   void _search(String query, {bool force = false}) {
+    _debounce?.cancel();
     query = query.trim();
 
     if (!force && query == _lastQuery) {
@@ -77,48 +136,140 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
     });
   }
 
+  List<String> _buildQuickSuggestions() {
+    final candidates = <String>[
+      widget.mediaData.mainName().trim(),
+      MediaNameAdapter.stripSubtitle(widget.mediaData.mainName()).trim(),
+      widget.mediaData.nameRomaji.trim(),
+      MediaNameAdapter.stripSubtitle(widget.mediaData.nameRomaji).trim(),
+      MediaNameAdapter.heavyNormalizeQuery(widget.mediaData.mainName()).trim(),
+    ];
+
+    final currentLower = textEditingController.text.trim().toLowerCase();
+    final seen = <String>{};
+    final result = <String>[];
+
+    for (final raw in candidates) {
+      if (raw.isEmpty) continue;
+      final lower = raw.toLowerCase();
+      if (lower == currentLower || !seen.add(lower)) continue;
+      result.add(raw);
+      if (result.length >= 3) break;
+    }
+
+    return result;
+  }
+
   Widget _buildSearchInput(ColorScheme theme) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(28),
     );
 
-    return TextField(
-      controller: textEditingController,
-      textInputAction: TextInputAction.search,
-      onSubmitted: _search,
-      onChanged: (value) {
-        _debounce?.cancel();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: textEditingController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (value) => _search(value, force: true),
+            onChanged: (value) {
+              _debounce?.cancel();
 
-        _debounce = Timer(_searchDebounce, () {
-          _search(value);
-        });
-      },
-      style: TextStyle(
-        fontFamily: 'Poppins',
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-        color: theme.onSurface,
-      ),
-      decoration: InputDecoration(
-        hintText: 'Search...',
-        suffixIcon: Icon(
-          Icons.search,
-          color: theme.onSurface,
-        ),
-        border: border,
-        enabledBorder: border.copyWith(
-          borderSide: BorderSide(
-            color: theme.primaryContainer,
+              _debounce = Timer(_searchDebounce, () {
+                _search(value);
+              });
+            },
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              color: theme.onSurface,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Search...',
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: textEditingController,
+                builder: (context, value, _) {
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (value.text.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Clear',
+                          icon: Icon(
+                            Icons.clear_rounded,
+                            size: 20,
+                            color: theme.onSurfaceVariant,
+                          ),
+                          onPressed: () {
+                            textEditingController.clear();
+                            _search('', force: true);
+                          },
+                        ),
+                      IconButton(
+                        tooltip: 'Search',
+                        icon: Icon(
+                          Icons.search,
+                          color: theme.onSurface,
+                        ),
+                        onPressed: () =>
+                            _search(textEditingController.text, force: true),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              border: border,
+              enabledBorder: border.copyWith(
+                borderSide: BorderSide(
+                  color: theme.primaryContainer,
+                ),
+              ),
+              focusedBorder: border.copyWith(
+                borderSide: BorderSide(
+                  color: theme.primary,
+                  width: 2,
+                ),
+              ),
+              filled: true,
+              fillColor: Colors.grey.withValues(alpha: 0.2),
+            ),
           ),
-        ),
-        focusedBorder: border.copyWith(
-          borderSide: BorderSide(
-            color: theme.primary,
-            width: 2,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: textEditingController,
+            builder: (context, _, _) {
+              final suggestions = _buildQuickSuggestions();
+              if (suggestions.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: suggestions
+                      .map(
+                        (s) => ActionChip(
+                          label: Text(
+                            s,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onPressed: () {
+                            textEditingController.text = s;
+                            textEditingController.selection =
+                                TextSelection.collapsed(offset: s.length);
+                            _search(s, force: true);
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              );
+            },
           ),
-        ),
-        filled: true,
-        fillColor: Colors.grey.withValues(alpha: 0.2),
+        ],
       ),
     );
   }
@@ -172,6 +323,7 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
       );
     }
 
+    final cleanError = WrongTitleDialog.formatErrorMessage(error);
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
@@ -194,11 +346,17 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
             ),
             const SizedBox(height: 6),
             Text(
-              error.toString(),
+              cleanError,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: theme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.tonalIcon(
+              onPressed: () => _search(textEditingController.text, force: true),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
             ),
           ],
         ),
@@ -207,11 +365,12 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
   }
 
   Widget _buildEmptyState(ColorScheme theme) {
+    final isEmptyQuery = textEditingController.text.trim().isEmpty;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          'No results found',
+          isEmptyQuery ? 'Enter a title to search' : 'No results found',
           style: TextStyle(
             color: theme.onSurfaceVariant,
             fontWeight: FontWeight.w500,
@@ -227,7 +386,10 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
   ) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return const Center(
-        child: CircularProgressIndicator(),
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: CircularProgressIndicator(),
+        ),
       );
     }
 
@@ -264,6 +426,7 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
     return CustomBottomDialog(
       title: widget.source.name,
       viewList: [
+        const SizedBox(height: 8),
         _buildSearchInput(theme),
         const SizedBox(height: 16),
         FutureBuilder<Pages?>(
@@ -274,9 +437,6 @@ class WrongTitleDialogState extends State<WrongTitleDialog> {
               theme,
             );
           },
-        ),
-        SizedBox(
-          height: MediaQuery.of(context).viewInsets.bottom,
         ),
       ],
     );

@@ -223,13 +223,35 @@ for req in \
   "$LIB_DIR/libisar.so" \
   "$LIB_DIR/libmpv.so.2" \
   "$LIB_DIR/libWPEWebKit-2.0.so.1" \
-  "$LIB_DIR/libwpe-1.0.so.1"
+  "$LIB_DIR/libwpe-1.0.so.1" \
+  "$LIB_DIR/wpe-webkit-2.0/WPENetworkProcess" \
+  "$LIB_DIR/wpe-webkit-2.0/WPEWebProcess" \
+  "$LIB_DIR/wpe-webkit-2.0/WPEGPUProcess"
 do
   if [ ! -e "$req" ]; then
     echo "Missing required Linux bundle artifact: $req" >&2
     exit 1
   fi
 done
+
+if command -v nm >/dev/null 2>&1; then
+  if ! nm -D "$BUNDLE_DIR/dartotsu" | grep -qE ' T g_subprocess_launcher_spawnv$'; then
+    echo "Expected $BUNDLE_DIR/dartotsu to export g_subprocess_launcher_spawnv" >&2
+    exit 1
+  fi
+fi
+
+if [ -f "$BUNDLE_DIR/data/flutter_assets/assets/images/logo.png" ]; then
+  cp -f "$BUNDLE_DIR/data/flutter_assets/assets/images/logo.png" "$BUNDLE_DIR/dartotsu.png"
+fi
+
+cat > "$BUNDLE_DIR/Dartotsu.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SELF_DIR/dartotsu" "$@"
+EOF
+chmod 755 "$BUNDLE_DIR/Dartotsu.sh"
 
 while IFS= read -r target; do
   missing="$(env -u LD_LIBRARY_PATH ldd "$target" 2>&1 | grep 'not found' || true)"

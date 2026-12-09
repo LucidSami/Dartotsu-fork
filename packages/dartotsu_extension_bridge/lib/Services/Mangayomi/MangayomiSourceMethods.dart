@@ -319,17 +319,26 @@ class MangayomiSourceMethods implements SourceMethods {
   }
 
   List<DMedia> _mapMediaList(List<dynamic> list) {
-    return list
-        .map(
-          (e) => DMedia(
-            title: e.name,
-            url: e.link,
-            cover: e.imageUrl,
-            description: e.description,
-            artist: e.artist,
-          ),
-        )
-        .toList();
+    final results = <DMedia>[];
+    for (final e in list) {
+      if (e == null) continue;
+      final title = e.name?.toString();
+      final url = e.link?.toString();
+      if ((title == null || title.trim().isEmpty) &&
+          (url == null || url.trim().isEmpty)) {
+        continue;
+      }
+      results.add(
+        DMedia(
+          title: title,
+          url: url,
+          cover: e.imageUrl?.toString(),
+          description: e.description?.toString(),
+          artist: e.artist?.toString(),
+        ),
+      );
+    }
+    return results;
   }
   @override
   Stream<List<Video>> getVideoListStream(DEpisode episode) {

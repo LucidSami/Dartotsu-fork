@@ -106,6 +106,7 @@ class CloudStreamDesktopExtensions extends Extension {
       anime.installed.value = result
           .map((e) => CdSource.fromJson(e))
           .toList(growable: false);
+      reconcileInstalledWithAvailable(ItemType.anime);
     } catch (e) {
       Logger.log("Error fetching installed CloudStream Desktop extensions: $e");
     }
@@ -123,27 +124,10 @@ class CloudStreamDesktopExtensions extends Extension {
   }
 
   Future<void> _addRepoImpl(String repoUrl, ItemType type) async {
-    var inputUrl = repoUrl.trim();
-    if (inputUrl.startsWith('cloudstreamrepo://')) {
-      inputUrl = inputUrl.substring('cloudstreamrepo://'.length).trim();
-    }
-    if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
-      inputUrl = inputUrl
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/blob/', '/');
-    } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
-      inputUrl = inputUrl
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/tree/', '/');
-    }
-    if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
-      if (!inputUrl.contains('.') && !inputUrl.contains('/') && !inputUrl.contains(':')) {
-        inputUrl = 'https://cutt.ly/$inputUrl';
-      } else {
-        inputUrl = 'https://$inputUrl';
-      }
-    }
-    inputUrl = inputUrl.replaceAll(' ', '%20');
+    final inputUrl = Extension.normalizeRepoUrl(
+      repoUrl,
+      allowCuttlyShortcode: true,
+    );
 
     final uri = Uri.tryParse(inputUrl);
     if (uri == null || !uri.hasScheme) {
@@ -433,22 +417,59 @@ class CloudStreamDesktopExtensions extends Extension {
 
   @override
   Future<List<Source>> fetchRepo(Repo repo, ItemType type) async {
-    final indexUrl = repo.url;
+    return _fetchRepoUrl(repo.url, repo, type);
+  }
+
+  Future<List<Source>> _fetchRepoUrl(
+    String indexUrl,
+    Repo repo,
+    ItemType type, {
+    Set<String>? visited,
+  }) async {
+    final seen = visited ?? <String>{};
+    if (!seen.add(indexUrl)) return const [];
+
     final res = await _client
         .get(Uri.parse(indexUrl))
-        .timeout(const Duration(seconds: 10));
+        .timeout(const Duration(seconds: 15));
 
-    if (res.statusCode == 200) {
-      var extensions = await compute(_parseExtensions, (
-        res.body,
-        indexUrl,
-        type,
-      ));
-      await updateRepoExtensionCount(repo, type, extensions.length);
+    if (res.statusCode != 200) return const [];
 
-      return extensions;
+    final trimmed = res.body.trimLeft();
+    if (trimmed.startsWith('{')) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map<String, dynamic> && decoded['pluginLists'] is List) {
+        final collected = <Source>[];
+        for (final rawSub in decoded['pluginLists'] as List) {
+          final subStr = rawSub?.toString().trim() ?? '';
+          if (subStr.isEmpty) continue;
+          final resolved = subStr.startsWith('http://') ||
+                  subStr.startsWith('https://') ||
+                  subStr.startsWith('cloudstreamrepo://')
+              ? Extension.normalizeRepoUrl(
+                  subStr,
+                  allowCuttlyShortcode: true,
+                )
+              : Uri.parse(indexUrl).resolve(subStr).toString();
+          try {
+            collected.addAll(
+              await _fetchRepoUrl(resolved, repo, type, visited: seen),
+            );
+          } catch (_) {}
+        }
+        await updateRepoExtensionCount(repo, type, collected.length);
+        return collected;
+      }
+      return const [];
     }
-    return [];
+
+    final extensions = await compute(_parseExtensions, (
+      res.body,
+      indexUrl,
+      type,
+    ));
+    await updateRepoExtensionCount(repo, type, extensions.length);
+    return extensions;
   }
 
   @override

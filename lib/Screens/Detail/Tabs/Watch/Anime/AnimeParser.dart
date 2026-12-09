@@ -73,12 +73,15 @@ class AnimeParser extends BaseParser {
 
   @override
   Future<void> wrongTitle(context, mediaData, onChange) async {
+    final activeSource = source.value;
+    if (activeSource == null) return;
     super.wrongTitle(context, mediaData, (m) {
       unModifiedEpisodeList.value = null;
       scanlator.value = null;
       toggledScanlators.value = null;
       episodeList.value = null;
-      getEpisode(m, source.value!);
+      getEpisode(m, source.value ?? activeSource);
+      onChange?.call(m);
     });
   }
 

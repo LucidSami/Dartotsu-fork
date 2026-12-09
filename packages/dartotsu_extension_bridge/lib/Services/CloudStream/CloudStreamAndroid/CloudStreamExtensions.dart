@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../Extensions/DownloadablePlugin.dart';
 import '../../../Extensions/ExtensionBridge.dart';
+import '../../../Extensions/Extensions.dart';
 import '../../../Logger.dart';
 import '../../../NetworkClient.dart';
 import '../../../Settings/KvStore.dart';
@@ -127,35 +128,8 @@ class CloudStreamExtensions extends Extension {
   static String _normalizeMetaKey(String raw) =>
       raw.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
 
-  static String normalizeCloudStreamUrl(String raw) {
-    var url = raw.trim();
-    if (url.isEmpty) return url;
-    if (url.startsWith('cloudstreamrepo://')) {
-      url = url.substring('cloudstreamrepo://'.length).trim();
-    }
-    if (url.contains('github.com') && url.contains('/blob/')) {
-      url = url
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/blob/', '/');
-    } else if (url.contains('github.com') && url.contains('/tree/')) {
-      url = url
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/tree/', '/');
-    } else if (url.contains('github.com') && url.contains('/raw/')) {
-      url = url
-          .replaceFirst('github.com', 'raw.githubusercontent.com')
-          .replaceFirst('/raw/', '/');
-    }
-
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      if (!url.contains('.') && !url.contains('/') && !url.contains(':')) {
-        url = 'https://cutt.ly/$url';
-      } else {
-        url = 'https://$url';
-      }
-    }
-    return url.replaceAll(' ', '%20');
-  }
+  static String normalizeCloudStreamUrl(String raw) =>
+      Extension.normalizeRepoUrl(raw, allowCuttlyShortcode: true);
 
   static String safeFileBaseName(String name) {
     final sanitized = name.replaceAll(RegExp(r'[^a-zA-Z0-9.\-_]'), '_').trim();
@@ -448,7 +422,14 @@ class CloudStreamExtensions extends Extension {
     final filename = "${_safeFileBaseName(s.internalName ?? s.name ?? s.id ?? 'extension')}.cs3";
     final file = File(path.join(dir.path, filename));
     final tempFile = File(path.join(dir.path, "$filename.tmp"));
-    final bool isFreshInstall = !await file.exists();
+    final backupFile = File(
+      path.join(
+        dir.path,
+        "$filename.bak_${DateTime.now().millisecondsSinceEpoch}",
+      ),
+    );
+    final bool hadExistingFile = await file.exists();
+    bool movedOldToBackup = false;
 
     final progressId = s.id;
     if (progressId != null) {
@@ -462,28 +443,12 @@ class CloudStreamExtensions extends Extension {
         } catch (_) {}
       }
 
-      if (await file.exists()) {
-        try {
-          await platform.invokeMethod('deletePlugin', {
-            'internalName': s.internalName ?? s.name ?? '',
-            'path': file.path,
-          });
-        } catch (_) {}
-        try {
-          await file.delete();
-        } catch (_) {
-          try {
-            await file.rename(
-              '${file.path}.old_${DateTime.now().millisecondsSinceEpoch}',
-            );
-          } catch (_) {}
-        }
-      }
-
+      // Download to temporary file and validate archive BEFORE disturbing an
+      // existing working installation on disk/runtime.
       await downloadPackageFile(
         _client,
         normalizedUrl,
-        file.path,
+        tempFile.path,
         onProgress: (received, total) {
           if (total != null && total > 0) {
             final fraction = received / total;
@@ -495,11 +460,37 @@ class CloudStreamExtensions extends Extension {
         },
       );
 
-      if (!await hasZipSignature(file)) {
+      if (!await hasZipSignature(tempFile)) {
         try {
-          await file.delete();
+          await tempFile.delete();
         } catch (_) {}
         throw Exception("Downloaded plugin is not a valid .cs3 archive");
+      }
+
+      if (await file.exists()) {
+        try {
+          await platform.invokeMethod('deletePlugin', {
+            'internalName': s.internalName ?? s.name ?? '',
+            'path': file.path,
+          });
+        } catch (_) {}
+        try {
+          await file.rename(backupFile.path);
+          movedOldToBackup = true;
+        } catch (_) {
+          try {
+            await file.delete();
+          } catch (_) {}
+        }
+      }
+
+      try {
+        await tempFile.rename(file.path);
+      } on FileSystemException {
+        await tempFile.copy(file.path);
+        try {
+          await tempFile.delete();
+        } catch (_) {}
       }
 
       bool success = false;
@@ -516,6 +507,11 @@ class CloudStreamExtensions extends Extension {
       }
 
       if (success) {
+        if (movedOldToBackup && await backupFile.exists()) {
+          try {
+            await backupFile.delete();
+          } catch (_) {}
+        }
         Logger.log("Successfully loaded CloudStream plugin: ${s.name}");
 
         final persistedVersion = s.versionLast ?? s.version;
@@ -560,7 +556,20 @@ class CloudStreamExtensions extends Extension {
         );
       }
     } catch (e) {
-      if (isFreshInstall && await file.exists()) {
+      if (await tempFile.exists()) {
+        try {
+          await tempFile.delete();
+        } catch (_) {}
+      }
+      if (movedOldToBackup && await backupFile.exists()) {
+        try {
+          if (await file.exists()) {
+            await file.delete();
+          }
+          await backupFile.rename(file.path);
+          await platform.invokeMethod('loadPlugin', {'path': file.path});
+        } catch (_) {}
+      } else if (!hadExistingFile && await file.exists()) {
         try {
           await file.delete();
         } catch (_) {}

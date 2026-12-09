@@ -127,6 +127,10 @@ class _ExtensionListState extends State<ExtensionList> {
           await extension.fetchInstalledNovelExtensions();
           break;
       }
+
+      if (extension.loadRepos(widget.itemType).isNotEmpty) {
+        await extension.fetchExtension(widget.itemType);
+      }
     } else {
       await extension.initializeAvailable(widget.itemType);
 
@@ -158,10 +162,30 @@ class _ExtensionListState extends State<ExtensionList> {
 
   Widget _buildInstalledList() {
     final installed = _filteredInstalled();
+    final updatable = installed
+        .where((s) => (s.hasUpdate ?? false) && s.id != null)
+        .toList();
 
     return ReorderableListView.builder(
       scrollController: controller,
       padding: const EdgeInsets.all(8),
+      header: updatable.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonalIcon(
+                  onPressed: () {
+                    for (final s in updatable) {
+                      _updateSource(s);
+                    }
+                  },
+                  icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+                  label: Text('Update All (${updatable.length})'),
+                ),
+              ),
+            ),
       itemCount: installed.length,
       buildDefaultDragHandles: false,
       onReorder: (oldIndex, newIndex) {
@@ -177,7 +201,9 @@ class _ExtensionListState extends State<ExtensionList> {
         final source = installed[index];
 
         return KeyedSubtree(
-          key: ValueKey(source.id),
+          key: ValueKey(
+            '${source.managerId ?? ''}_${source.id ?? source.name}_${source.lang ?? ''}',
+          ),
           child: _buildSourceCard(source, index),
         );
       },
@@ -403,7 +429,16 @@ class _ExtensionListState extends State<ExtensionList> {
         children: [
           chip(completeLanguageName(source.lang?.toLowerCase() ?? 'unknown')),
 
-          if ((source.version ?? '').isNotEmpty) chip('v${source.version}'),
+          if (widget.isInstalled &&
+              (source.hasUpdate ?? false) &&
+              (source.versionLast?.isNotEmpty ?? false))
+            chip(
+              'v${source.version ?? '?'} → v${source.versionLast}',
+              background: theme.primaryContainer.withOpacity(.6),
+              foreground: theme.primary,
+            )
+          else if ((source.version ?? '').isNotEmpty)
+            chip('v${source.version}'),
 
           if (source.isNsfw ?? false)
             chip(

@@ -22,15 +22,18 @@ import 'ProtoReader.dart';
 /// Normalises `repoUrl` to its `index.min.json` endpoint, tolerating a trailing
 /// slash or an URL that already points at the index.
 String tachiyomiIndexUrl(String repoUrl) {
-  final lower = repoUrl.toLowerCase();
+  final normalized = repoUrl.trim().isEmpty
+      ? repoUrl
+      : Extension.normalizeRepoUrl(repoUrl);
+  final lower = normalized.toLowerCase();
   // Already an index endpoint (JSON or protobuf) — leave it alone.
   if (lower.endsWith('index.min.json') ||
       lower.endsWith('index.json') ||
       lower.endsWith('.pb') ||
       lower.endsWith('.pb.gz')) {
-    return repoUrl;
+    return normalized;
   }
-  final trimmed = repoUrl.replaceAll(RegExp(r'/+$'), '');
+  final trimmed = normalized.replaceAll(RegExp(r'/+$'), '');
   if (trimmed.toLowerCase().contains('keiyoushi')) {
     return '$trimmed/index.pb';
   }
@@ -235,18 +238,25 @@ List<T> parseTachiyomiRepoIndex<T extends Source>({
       if (detectedType != targetType) continue;
 
       final sourcesList = map['sources'];
-      final id = (sourcesList is List && sourcesList.isNotEmpty)
-          ? (sourcesList.first['id']?.toString() ?? '')
+      final rawSourceId = (sourcesList is List && sourcesList.isNotEmpty)
+          ? (sourcesList.first['id']?.toString().trim() ?? '')
           : '';
-
+      final pkg = map['pkg'] as String?;
       final apkName = map['apk'] as String?;
+      final resolvedId = rawSourceId.isNotEmpty && rawSourceId != '0'
+          ? rawSourceId
+          : (pkg?.trim().isNotEmpty == true
+              ? pkg!.trim()
+              : (apkName?.trim().isNotEmpty == true
+                  ? apkName!.trim()
+                  : displayName.trim()));
 
       sources.add(
         factory(
           TachiyomiRepoEntry(
-            id: id,
+            id: resolvedId,
             name: displayName,
-            pkgName: map['pkg'] as String?,
+            pkgName: pkg,
             apkName: apkName,
             lang: map['lang'] as String?,
             version: map['version']?.toString(),
@@ -256,7 +266,7 @@ List<T> parseTachiyomiRepoIndex<T extends Source>({
                 map['isNsfw'] == 1,
             itemType: detectedType!,
             repo: repoUrl,
-            iconUrl: '$baseIconUrl/icon/${map['pkg']}.png',
+            iconUrl: '$baseIconUrl/icon/$pkg.png',
             // The JSON index doesn't state a download URL, but the Tachiyomi
             // repo layout is fixed: `<repo>/apk/<file>`. Deriving it here means
             // every backend gets a non-null `apkUrl` regardless of whether its
@@ -323,16 +333,19 @@ void detectTachiyomiUpdates(
       // version already installed.
       inst
         ..hasUpdate = true
-        ..apkName = repo.apkName
-        ..apkUrlOverride = repo.apkUrlOverride
-        ..jarUrl = repo.jarUrl
+        ..apkName = repo.apkName ?? inst.apkName
+        ..apkUrlOverride = repo.apkUrlOverride ?? repo.apkUrl ?? inst.apkUrlOverride
+        ..jarUrl = repo.jarUrl ?? inst.jarUrl
         ..pkgName = repo.pkgName ?? inst.pkgName
-        ..iconUrl = repo.iconUrl
+        ..repo = repo.repo ?? inst.repo
+        ..iconUrl = repo.iconUrl ?? inst.iconUrl
         ..versionLast = repo.version;
       changed = true;
-    } else if (inst.hasUpdate == true) {
+    } else if (inst.hasUpdate == true || inst.versionLast != null) {
       // The repo caught up (or rolled back) — drop a now-stale flag.
-      inst.hasUpdate = false;
+      inst
+        ..hasUpdate = false
+        ..versionLast = null;
       changed = true;
     }
   }
@@ -406,7 +419,11 @@ const _pbExtLib = 4;
 const _pbExtVersionCode = 5;
 const _pbExtVersionName = 6;
 const _pbExtContentWarning = 7;
+// Mihon/Keiyoushi manga `index.pb` uses field 8 (`sources`).
+// Aniyomi anime `index.pb` puts `hasTorrent` (varint) in field 8 and
+// `animeSources` (message list) in field 9.
 const _pbExtSources = 8;
+const _pbExtAnimeSources = 9;
 const _pbResApkUrl = 1;
 const _pbResIconUrl = 2;
 const _pbResJarUrl = 501; // keiyoushi extension: prebuilt desktop jar
@@ -460,32 +477,52 @@ List<T> parseTachiyomiPbIndex<T extends Source>({
       final itemType = _pbItemType(pkgName) ?? targetType;
       if (itemType != targetType) continue;
 
+      final extName = ext.readString(_pbExtName) ?? '';
       final resources = ext.readMessage(_pbExtResources);
       final apkUrl = resources?.readString(_pbResApkUrl);
       final iconUrl = resources?.readString(_pbResIconUrl) ?? '';
       final jarUrl = resources?.readString(_pbResJarUrl);
 
-      final entrySources = ext.readMessages(_pbExtSources);
-      final id = entrySources.isEmpty
-          ? ''
-          : (entrySources.first.readInt(_pbSourceId)?.toString() ?? '');
+      final entrySources = [
+        ...ext.readMessages(_pbExtSources),
+        ...ext.readMessages(_pbExtAnimeSources),
+      ];
+
+      var resolvedId = '';
+      for (final s in entrySources) {
+        final rawId = s.readInt(_pbSourceId);
+        if (rawId != null && rawId != 0) {
+          resolvedId = rawId.toString();
+          break;
+        }
+      }
+      if (resolvedId.isEmpty) {
+        resolvedId = (pkgName?.trim().isNotEmpty == true
+                ? pkgName!.trim()
+                : (apkUrl?.split('/').last.trim().isNotEmpty == true
+                    ? apkUrl!.split('/').last.trim()
+                    : extName.trim()));
+      }
 
       final languages = <String>{
         for (final s in entrySources)
           if (s.readString(_pbSourceLanguage) case final l? when l.isNotEmpty)
             l,
       };
+      final inferredLang = languages.length == 1
+          ? languages.first
+          : (languages.isEmpty ? (_pbLangFromPkg(pkgName) ?? 'all') : 'all');
 
       final warning = ext.readInt(_pbExtContentWarning) ?? 0;
 
       sources.add(
         factory(
           TachiyomiRepoEntry(
-            id: id,
-            name: ext.readString(_pbExtName) ?? '',
+            id: resolvedId,
+            name: extName,
             pkgName: pkgName,
             apkName: apkUrl?.split('/').last,
-            lang: languages.length == 1 ? languages.first : 'all',
+            lang: inferredLang,
             version:
                 ext.readString(_pbExtVersionName) ??
                 ext.readInt(_pbExtVersionCode)?.toString(),
@@ -512,6 +549,14 @@ ItemType? _pbItemType(String? pkgName) {
   if (pkgName.contains('.animeextension.')) return ItemType.anime;
   if (pkgName.contains('.extension.')) return ItemType.manga;
   return null;
+}
+
+String? _pbLangFromPkg(String? pkgName) {
+  if (pkgName == null) return null;
+  final m = RegExp(
+    r'\.(?:animeextension|extension)\.([a-zA-Z\-]+)\.',
+  ).firstMatch(pkgName);
+  return m?.group(1);
 }
 
 /// Reads `extensionLib` (field 4) — unused by the bridge today but kept next to
@@ -555,14 +600,20 @@ Future<RepoIndexResponse> fetchTachiyomiRepoIndex(
       if (primary.endsWith('index.min.json') && res.bodyBytes.length < 5000) {
         final text = utf8.decode(res.bodyBytes, allowMalformed: true);
         if (text.contains('eu.kanade.tachiyomi.extension.all.keiyoushi') ||
+            text.contains('eu.kanade.tachiyomi.extension.all.mihon') ||
             text.contains('Outdated App')) {
-          final pbUrl = primary.replaceFirst(RegExp(r'index\.min\.json$'), 'index.pb');
-          try {
-            final pbRes = await client.get(Uri.parse(pbUrl)).timeout(timeout);
-            if (pbRes.statusCode == 200) {
-              return (body: pbRes.bodyBytes, url: pbUrl);
-            }
-          } catch (_) {}
+          for (final altSuffix in const ['index.pb', 'index.pb.gz']) {
+            final pbUrl = primary.replaceFirst(
+              RegExp(r'index\.min\.json$'),
+              altSuffix,
+            );
+            try {
+              final pbRes = await client.get(Uri.parse(pbUrl)).timeout(timeout);
+              if (pbRes.statusCode == 200) {
+                return (body: pbRes.bodyBytes, url: pbUrl);
+              }
+            } catch (_) {}
+          }
         }
       }
       return (body: res.bodyBytes, url: primary);
@@ -584,14 +635,20 @@ Future<RepoIndexResponse> fetchTachiyomiRepoIndex(
         if (fallbackUrl.endsWith('index.min.json') && res.bodyBytes.length < 5000) {
           final text = utf8.decode(res.bodyBytes, allowMalformed: true);
           if (text.contains('eu.kanade.tachiyomi.extension.all.keiyoushi') ||
+              text.contains('eu.kanade.tachiyomi.extension.all.mihon') ||
               text.contains('Outdated App')) {
-            final pbUrl = fallbackUrl.replaceFirst(RegExp(r'index\.min\.json$'), 'index.pb');
-            try {
-              final pbRes = await client.get(Uri.parse(pbUrl)).timeout(timeout);
-              if (pbRes.statusCode == 200) {
-                return (body: pbRes.bodyBytes, url: pbUrl);
-              }
-            } catch (_) {}
+            for (final altSuffix in const ['index.pb', 'index.pb.gz']) {
+              final pbUrl = fallbackUrl.replaceFirst(
+                RegExp(r'index\.min\.json$'),
+                altSuffix,
+              );
+              try {
+                final pbRes = await client.get(Uri.parse(pbUrl)).timeout(timeout);
+                if (pbRes.statusCode == 200) {
+                  return (body: pbRes.bodyBytes, url: pbUrl);
+                }
+              } catch (_) {}
+            }
           }
         }
         return (body: res.bodyBytes, url: fallbackUrl);
@@ -638,19 +695,9 @@ mixin TachiyomiRepoBackend on Extension {
     // progressStream rather than granular progress.
     return progressStream((_) async {
       try {
-        var inputUrl = repoUrl.trim();
-        if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/blob/', '/');
-        } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/tree/', '/');
-        }
-
-        if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
-          inputUrl = 'https://$inputUrl';
+        final inputUrl = Extension.normalizeRepoUrl(repoUrl);
+        if (inputUrl.isEmpty) {
+          throw Exception("Invalid repo URL");
         }
 
         final uri = Uri.tryParse(inputUrl);
@@ -699,7 +746,7 @@ mixin TachiyomiRepoBackend on Extension {
         index.url,
         type,
       ));
-      if (refreshExtensionCountOnFetch) {
+      if (refreshExtensionCountOnFetch || (repo.extensions ?? '').isEmpty) {
         await updateRepoExtensionCount(repo, type, extensions.length);
       }
       return extensions;

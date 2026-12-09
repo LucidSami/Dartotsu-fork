@@ -52,25 +52,105 @@ private fun isCloudflareThrowable(t: Throwable?): Boolean {
     return false
 }
 
+private fun isSessionOrCsrfError(t: Throwable?): Boolean {
+    var cur = t
+    var depth = 0
+    while (cur != null && depth < 8) {
+        val msg = cur.message?.lowercase() ?: ""
+        if (msg.contains("csrf") ||
+            msg.contains("token mismatch") ||
+            msg.contains("page expired") ||
+            Regex("""\b419\b""").containsMatchIn(msg)
+        ) {
+            return true
+        }
+        cur = cur.cause
+        depth++
+    }
+    return false
+}
+
+private fun resetProviderSessionState(provider: MainAPI) {
+    runCatching {
+        var cls: Class<*>? = provider.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (field in cls.declaredFields) {
+                val nameLower = field.name.lowercase()
+                field.isAccessible = true
+                when {
+                    (nameLower == "isinitialized" || nameLower == "initialized") &&
+                        (field.type == Boolean::class.javaPrimitiveType ||
+                            field.type == java.lang.Boolean::class.java) -> {
+                        field.setBoolean(provider, false)
+                    }
+                    nameLower in setOf("cookies", "wiredata", "headers", "session") -> {
+                        val v = field.get(provider)
+                        if (v is MutableMap<*, *>) {
+                            v.clear()
+                        }
+                    }
+                }
+            }
+            if (cls == MainAPI::class.java) break
+            cls = cls.superclass
+        }
+    }
+}
+
 class CloudStreamSourceMethods(val provider: MainAPI) {
 
-    suspend fun search(query: String, page: Int, throwOnError: Boolean = true): Map<String, Any?> {
-        Log.i(TAG, "Searching on '${provider.name}' for '$query' (page $page)...")
-        return try {
-            val res = provider.search(query, page)
-            if (res == null) {
-                Log.w(TAG, "'${provider.name}' returned null search results.")
-                return mapOf("list" to emptyList<Any>(), "hasNextPage" to false)
-            }
-            if (res.items.isEmpty()) {
+    private suspend fun executeSearch(query: String, page: Int): Map<String, Any?> {
+        val pagedRes = try {
+            provider.search(query, page)
+        } catch (_: NotImplementedError) {
+            null
+        }
+        if (pagedRes != null) {
+            if (pagedRes.items.isEmpty()) {
                 Log.w(TAG, "'${provider.name}' search returned 0 items.")
             } else {
-                Log.i(TAG, "'${provider.name}' search returned ${res.items.size} items (hasNext = ${res.hasNext}).")
+                Log.i(TAG, "'${provider.name}' search returned ${pagedRes.items.size} items (hasNext = ${pagedRes.hasNext}).")
             }
-            mapOf(
-                "list" to res.items.map { it.toMap() },
-                "hasNextPage" to res.hasNext
+            return mapOf(
+                "list" to pagedRes.items.map { it.toMap() },
+                "hasNextPage" to pagedRes.hasNext
             )
+        }
+        if (page <= 1) {
+            val legacyRes = try {
+                provider.search(query)
+            } catch (_: NotImplementedError) {
+                null
+            }
+            if (legacyRes != null) {
+                Log.i(TAG, "'${provider.name}' legacy search returned ${legacyRes.size} items.")
+                return mapOf(
+                    "list" to legacyRes.map { it.toMap() },
+                    "hasNextPage" to false
+                )
+            }
+        }
+        Log.w(TAG, "'${provider.name}' returned null search results.")
+        return mapOf("list" to emptyList<Any>(), "hasNextPage" to false)
+    }
+
+    suspend fun search(query: String, page: Int, throwOnError: Boolean = true): Map<String, Any?> {
+        if (query.isBlank()) {
+            return mapOf("list" to emptyList<Any>(), "hasNextPage" to false)
+        }
+        Log.i(TAG, "Searching on '${provider.name}' for '$query' (page $page)...")
+        return try {
+            try {
+                executeSearch(query, page)
+            } catch (e: Exception) {
+                if (isSessionOrCsrfError(e)) {
+                    Log.w(TAG, "CSRF/session error during search on '${provider.name}', resetting session state and retrying once...")
+                    resetProviderSessionState(provider)
+                    executeSearch(query, page)
+                } else {
+                    throw e
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "ERROR: '${provider.name}' search failed for query '$query'", e)
             if (throwOnError) throw e
@@ -79,7 +159,17 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
     }
 
     suspend fun getDetails(url: String): Map<String, Any?> {
-        val res = provider.load(url) ?: return mapOf(
+        val res = try {
+            provider.load(url)
+        } catch (e: Exception) {
+            if (isSessionOrCsrfError(e)) {
+                Log.w(TAG, "CSRF/session error during load on '${provider.name}', resetting session state and retrying once...")
+                resetProviderSessionState(provider)
+                provider.load(url)
+            } else {
+                throw e
+            }
+        } ?: return mapOf(
             "title" to null, "url" to url, "cover" to null,
             "description" to null, "episodes" to emptyList<Any>()
         )
@@ -137,63 +227,53 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
         val subtitles = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
         var cloudflareError: Exception? = null
 
-        try {
-            provider.loadLinks(
-                data,
-                false,
-                { subtitle ->
-                    Log.d(TAG, "Subtitle found: ${subtitle.url}")
-                    subtitles.add(
-                        subtitle.withExtraData(
-                            mapOf(
-                                "file" to subtitle.url,
-                                "label" to subtitle.lang
-                            ),
-                            setOf("url", "lang")
-                        )
-                    )
-                },
-                { link ->
-                    Log.d(TAG, "Link found: ${link.url}")
-                    links.add(linkToMap(link, subtitles.toList()))
-                }
+        val onSubtitle: (SubtitleFile) -> Unit = { subtitle ->
+            Log.d(TAG, "Subtitle found: ${subtitle.url}")
+            subtitles.add(
+                subtitle.withExtraData(
+                    mapOf(
+                        "file" to subtitle.url,
+                        "label" to subtitle.lang
+                    ),
+                    setOf("url", "lang")
+                )
             )
+        }
+        val onLink: (ExtractorLink) -> Unit = { link ->
+            Log.d(TAG, "Link found: ${link.url}")
+            links.add(linkToMap(link, subtitles.toList()))
+        }
+
+        try {
+            provider.loadLinks(data, false, onSubtitle, onLink)
         } catch (e: Exception) {
-            if (isCloudflareThrowable(e)) cloudflareError = e
-            val isJsonError = e.javaClass.name.contains("JsonParseException") || 
-                             e.message?.contains("Unrecognized token") == true ||
-                             e.message?.contains("was expecting") == true
-            
-            if (isJsonError && data.startsWith("http")) {
-                val wrapped = "[{\"source\":\"$data\"}]"
-                Log.i(TAG, "Retrying loadLinks with wrapped JSON: $wrapped")
+            if (isSessionOrCsrfError(e) && links.isEmpty()) {
+                Log.w(TAG, "CSRF/session error during loadLinks on '${provider.name}', resetting session state and retrying once...")
+                resetProviderSessionState(provider)
                 try {
-                    provider.loadLinks(
-                        wrapped,
-                        false,
-                        { subtitle ->
-                            Log.d(TAG, "Subtitle found (wrapped): ${subtitle.url}")
-                            subtitles.add(
-                                subtitle.withExtraData(
-                                    mapOf(
-                                        "file" to subtitle.url,
-                                        "label" to subtitle.lang
-                                    ),
-                                    setOf("url", "lang")
-                                )
-                            )
-                        },
-                        { link ->
-                            Log.d(TAG, "Link found (wrapped): ${link.url}")
-                            links.add(linkToMap(link, subtitles.toList()))
-                        }
-                    )
-                } catch (e2: Exception) {
-                    if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
-                    Log.e(TAG, "Wrapped retry failed", e2)
+                    provider.loadLinks(data, false, onSubtitle, onLink)
+                } catch (eRetry: Exception) {
+                    if (isCloudflareThrowable(eRetry)) cloudflareError = eRetry
+                    Log.e(TAG, "Retry loadLinks failed for $data", eRetry)
                 }
             } else {
-                Log.e(TAG, "loadLinks failed for $data", e)
+                if (isCloudflareThrowable(e)) cloudflareError = e
+                val isJsonError = e.javaClass.name.contains("JsonParseException") ||
+                                 e.message?.contains("Unrecognized token") == true ||
+                                 e.message?.contains("was expecting") == true
+
+                if (isJsonError && data.startsWith("http")) {
+                    val wrapped = "[{\"source\":\"$data\"}]"
+                    Log.i(TAG, "Retrying loadLinks with wrapped JSON: $wrapped")
+                    try {
+                        provider.loadLinks(wrapped, false, onSubtitle, onLink)
+                    } catch (e2: Exception) {
+                        if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
+                        Log.e(TAG, "Wrapped retry failed", e2)
+                    }
+                } else {
+                    Log.e(TAG, "loadLinks failed for $data", e)
+                }
             }
         }
 
@@ -265,65 +345,54 @@ class CloudStreamSourceMethods(val provider: MainAPI) {
         val linksFound = java.util.concurrent.atomic.AtomicBoolean(false)
         var cloudflareError: Exception? = null
 
-        try {
-            provider.loadLinks(
-                data,
-                false,
-                { subtitle ->
-                    Log.d(TAG, "Subtitle found (stream): ${subtitle.url}")
-                    subtitles.add(
-                        subtitle.withExtraData(
-                            mapOf(
-                                "file" to subtitle.url,
-                                "label" to subtitle.lang
-                            ),
-                            setOf("url", "lang")
-                        )
-                    )
-                },
-                { link ->
-                    Log.d(TAG, "Link found (stream): ${link.url}")
-                    linksFound.set(true)
-                    onLinkFound(linkToMap(link, subtitles.toList()))
-                }
+        val onSubtitleStream: (SubtitleFile) -> Unit = { subtitle ->
+            Log.d(TAG, "Subtitle found (stream): ${subtitle.url}")
+            subtitles.add(
+                subtitle.withExtraData(
+                    mapOf(
+                        "file" to subtitle.url,
+                        "label" to subtitle.lang
+                    ),
+                    setOf("url", "lang")
+                )
             )
-        } catch (e: Exception) {
-            if (isCloudflareThrowable(e)) cloudflareError = e
-            val isJsonError = e.javaClass.name.contains("JsonParseException") || 
-                             e.message?.contains("Unrecognized token") == true ||
-                             e.message?.contains("was expecting") == true
+        }
+        val onLinkStream: (ExtractorLink) -> Unit = { link ->
+            Log.d(TAG, "Link found (stream): ${link.url}")
+            linksFound.set(true)
+            onLinkFound(linkToMap(link, subtitles.toList()))
+        }
 
-            if (isJsonError && data.startsWith("http")) {
-                val wrapped = "[{\"source\":\"$data\"}]"
-                Log.i(TAG, "Retrying loadLinksStream with wrapped JSON: $wrapped")
+        try {
+            provider.loadLinks(data, false, onSubtitleStream, onLinkStream)
+        } catch (e: Exception) {
+            if (isSessionOrCsrfError(e) && !linksFound.get()) {
+                Log.w(TAG, "CSRF/session error during loadLinksStream on '${provider.name}', resetting session state and retrying once...")
+                resetProviderSessionState(provider)
                 try {
-                    provider.loadLinks(
-                        wrapped,
-                        false,
-                        { subtitle ->
-                            Log.d(TAG, "Subtitle found (stream-wrapped): ${subtitle.url}")
-                            subtitles.add(
-                                subtitle.withExtraData(
-                                    mapOf(
-                                        "file" to subtitle.url,
-                                        "label" to subtitle.lang
-                                    ),
-                                    setOf("url", "lang")
-                                )
-                            )
-                        },
-                        { link ->
-                            Log.d(TAG, "Link found (stream-wrapped): ${link.url}")
-                            linksFound.set(true)
-                            onLinkFound(linkToMap(link, subtitles.toList()))
-                        }
-                    )
-                } catch (e2: Exception) {
-                    if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
-                    Log.e(TAG, "Wrapped retry (stream) failed", e2)
+                    provider.loadLinks(data, false, onSubtitleStream, onLinkStream)
+                } catch (eRetry: Exception) {
+                    if (isCloudflareThrowable(eRetry)) cloudflareError = eRetry
+                    Log.e(TAG, "Retry loadLinksStream failed for $data", eRetry)
                 }
             } else {
-                Log.e(TAG, "loadLinksStream failed for $data", e)
+                if (isCloudflareThrowable(e)) cloudflareError = e
+                val isJsonError = e.javaClass.name.contains("JsonParseException") ||
+                                 e.message?.contains("Unrecognized token") == true ||
+                                 e.message?.contains("was expecting") == true
+
+                if (isJsonError && data.startsWith("http")) {
+                    val wrapped = "[{\"source\":\"$data\"}]"
+                    Log.i(TAG, "Retrying loadLinksStream with wrapped JSON: $wrapped")
+                    try {
+                        provider.loadLinks(wrapped, false, onSubtitleStream, onLinkStream)
+                    } catch (e2: Exception) {
+                        if (isCloudflareThrowable(e2) && cloudflareError == null) cloudflareError = e2
+                        Log.e(TAG, "Wrapped retry (stream) failed", e2)
+                    }
+                } else {
+                    Log.e(TAG, "loadLinksStream failed for $data", e)
+                }
             }
         }
 

@@ -57,12 +57,15 @@ class MangaParser extends BaseParser {
 
   @override
   Future<void> wrongTitle(context, mediaData, onChange) async {
+    final activeSource = source.value;
+    if (activeSource == null) return;
     super.wrongTitle(context, mediaData, (m) {
       unModifiedChapterList.value = null;
       chapterList.value = null;
       scanlator.value = null;
       toggledScanlators.value = null;
-      getChapter(m, source.value!);
+      getChapter(m, source.value ?? activeSource);
+      onChange?.call(m);
     });
   }
 

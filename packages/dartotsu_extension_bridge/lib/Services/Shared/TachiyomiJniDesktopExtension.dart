@@ -93,10 +93,18 @@ mixin TachiyomiJniDesktopExtension on Extension {
         }
       }
 
-      final avail = state(type).available;
-      avail.value = avail.value.where((e) => e.id != s.id).toList();
       await fetchInstalledExtensions(type);
-      detectUpdates(state(type).rawAvailable.value, type);
+      final raw = state(type).rawAvailable.value;
+      if (raw.isNotEmpty) {
+        state(type).available.value = Extension.filterAvailableAgainstInstalled(
+          raw,
+          state(type).installed.value,
+        );
+        detectUpdates(raw, type);
+      } else {
+        final avail = state(type).available;
+        avail.value = avail.value.where((e) => e.id != s.id).toList();
+      }
     });
   }
 
@@ -122,12 +130,12 @@ mixin TachiyomiJniDesktopExtension on Extension {
       Logger.log('Private extension file not found: ${s.name}');
     }
 
-    final raw = state(type).rawAvailable.value;
-    final installedIds = state(type).installed.value.map((e) => e.id).toSet();
-    state(type).available.value = List.unmodifiable(
-      raw.where((e) => !installedIds.contains(e.id)),
-    );
     await fetchInstalledExtensions(type);
+    final raw = state(type).rawAvailable.value;
+    state(type).available.value = Extension.filterAvailableAgainstInstalled(
+      raw,
+      state(type).installed.value,
+    );
     detectUpdates(raw, type);
   }
 }

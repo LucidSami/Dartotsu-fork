@@ -51,18 +51,21 @@ class MangayomiExtensions extends Extension {
   Future<void> fetchInstalledAnimeExtensions() async {
     await super.fetchInstalledAnimeExtensions();
     anime.installed.value = _loadInstalled(ItemType.anime);
+    reconcileInstalledWithAvailable(ItemType.anime);
   }
 
   @override
   Future<void> fetchInstalledMangaExtensions() async {
     await super.fetchInstalledMangaExtensions();
     manga.installed.value = _loadInstalled(ItemType.manga);
+    reconcileInstalledWithAvailable(ItemType.manga);
   }
 
   @override
   Future<void> fetchInstalledNovelExtensions() async {
     await super.fetchInstalledNovelExtensions();
     novel.installed.value = _loadInstalled(ItemType.novel);
+    reconcileInstalledWithAvailable(ItemType.novel);
   }
 
   Future<(String body, String url)> _fetchSourceCodeWithCandidates(
@@ -217,10 +220,17 @@ class MangayomiExtensions extends Extension {
       final index = installed.indexWhere((e) => e.id == s.id);
       if (index == -1) return;
 
+      final raw = state(type).rawAvailable.value;
+      final repoMatch = raw.whereType<MSource>().where((e) => e.id == s.id).firstOrNull;
+
       installed[index] = installed[index]
         ..sourceCode = sourceCode
         ..sourceCodeUrl = workingUrl
-        ..version = s.versionLast ?? s.version
+        ..version = repoMatch?.version ?? s.versionLast ?? s.version
+        ..versionLast = null
+        ..iconUrl = repoMatch?.iconUrl ?? installed[index].iconUrl
+        ..baseUrl = repoMatch?.baseUrl ?? installed[index].baseUrl
+        ..isNsfw = repoMatch?.isNsfw ?? installed[index].isNsfw
         ..hasUpdate = false;
 
       String headers = installed[index].headers ?? '{}';
@@ -235,6 +245,7 @@ class MangayomiExtensions extends Extension {
       _saveInstalled(installed, type);
 
       state(type).installed.value = List.unmodifiable(installed);
+      detectUpdates(raw, type);
     });
   }
 
@@ -259,12 +270,16 @@ class MangayomiExtensions extends Extension {
       if (hasUpdate) {
         installed[i] = inst
           ..hasUpdate = true
+          ..sourceCodeUrl =
+              (repo is MSource ? repo.sourceCodeUrl : null) ?? inst.sourceCodeUrl
           ..versionLast = repo.version;
         changed = true;
-      } else if (inst.hasUpdate == true) {
+      } else if (inst.hasUpdate == true || inst.versionLast != null) {
         // Repo caught up (e.g. the extension was updated) — drop the flag so
         // the UI stops offering an update that would be a no-op.
-        installed[i] = inst..hasUpdate = false;
+        installed[i] = inst
+          ..hasUpdate = false
+          ..versionLast = null;
         changed = true;
       }
     }
@@ -279,19 +294,9 @@ class MangayomiExtensions extends Extension {
   Stream<double> addRepo(String repoUrl, ItemType type) {
     return progressStream((_) async {
       try {
-        var inputUrl = repoUrl.trim();
-        if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/blob/', '/');
-        } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/tree/', '/');
-        }
-
-        if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
-          inputUrl = 'https://$inputUrl';
+        final inputUrl = Extension.normalizeRepoUrl(repoUrl);
+        if (inputUrl.isEmpty) {
+          throw Exception("Invalid URL");
         }
 
         final uri = Uri.tryParse(inputUrl);

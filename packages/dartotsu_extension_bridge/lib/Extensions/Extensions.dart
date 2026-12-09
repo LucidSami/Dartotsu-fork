@@ -6,6 +6,7 @@ import 'package:get/get_rx/src/rx_types/rx_types.dart';
 
 import '../Logger.dart';
 import '../Models/Source.dart';
+import '../Services/Shared/PackagedSource.dart';
 import '../Settings/KvStore.dart';
 import 'DownloadablePlugin.dart';
 import 'ExtensionSettings.dart';
@@ -325,6 +326,104 @@ abstract class Extension {
     state(type).installed.value = sources;
   }
 
+  /// Normalizes user-entered or repo-referenced URLs, including GitHub web
+  /// `/blob/`, `/tree/`, `/raw/`, `/raw/refs/heads/`, and `cloudstreamrepo://`.
+  static String normalizeRepoUrl(
+    String raw, {
+    bool allowCuttlyShortcode = false,
+  }) {
+    var url = raw.trim();
+    if (url.isEmpty) return url;
+
+    if (allowCuttlyShortcode && url.startsWith('cloudstreamrepo://')) {
+      url = url.substring('cloudstreamrepo://'.length).trim();
+    }
+
+    final githubMatch = RegExp(
+      r'^https?://(?:www\.)?github\.com/([^/]+)/([^/]+)/(?:blob|tree|raw)/(?:refs/heads/)?(.+)$',
+      caseSensitive: false,
+    ).firstMatch(url);
+    if (githubMatch != null) {
+      final owner = githubMatch.group(1)!;
+      final repo = githubMatch.group(2)!;
+      final rest = githubMatch.group(3)!;
+      url = 'https://raw.githubusercontent.com/$owner/$repo/$rest';
+    } else if (url.contains('github.com')) {
+      for (final seg in const ['/blob/', '/tree/', '/raw/refs/heads/', '/raw/']) {
+        if (url.contains(seg)) {
+          url = url
+              .replaceFirst('github.com', 'raw.githubusercontent.com')
+              .replaceFirst(seg, '/');
+          break;
+        }
+      }
+    }
+
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      if (allowCuttlyShortcode &&
+          !url.contains('.') &&
+          !url.contains('/') &&
+          !url.contains(':')) {
+        url = 'https://cutt.ly/$url';
+      } else {
+        url = 'https://$url';
+      }
+    }
+
+    return url.replaceAll(' ', '%20');
+  }
+
+  static String _dedupeKey(Source src) {
+    final id = src.id?.trim() ?? '';
+    if (id.isNotEmpty) return 'id:$id';
+    if (src is PackagedSource) {
+      final pkg = src.pkgName?.trim() ?? '';
+      if (pkg.isNotEmpty) return 'pkg:$pkg';
+      final apk = src.apkName?.trim() ?? '';
+      if (apk.isNotEmpty) return 'apk:$apk';
+    }
+    return 'name:${src.name?.trim() ?? ''}|${src.lang?.trim() ?? ''}';
+  }
+
+  static List<Source> filterAvailableAgainstInstalled(
+    List<Source> raw,
+    List<Source> installed,
+  ) {
+    final installedIds = <String>{
+      for (final e in installed)
+        if ((e.id?.trim() ?? '').isNotEmpty) e.id!.trim(),
+    };
+    final installedPkgs = <String>{
+      for (final e in installed.whereType<PackagedSource>())
+        if ((e.pkgName?.trim() ?? '').isNotEmpty) e.pkgName!.trim(),
+    };
+
+    return List.unmodifiable(
+      raw.where((src) {
+        final id = src.id?.trim() ?? '';
+        if (id.isNotEmpty && installedIds.contains(id)) {
+          return false;
+        }
+        if (src is PackagedSource) {
+          final pkg = src.pkgName?.trim() ?? '';
+          if (pkg.isNotEmpty && installedPkgs.contains(pkg)) {
+            return false;
+          }
+        }
+        return true;
+      }),
+    );
+  }
+
+  void reconcileInstalledWithAvailable(ItemType type) {
+    final s = state(type);
+    final raw = s.rawAvailable.value;
+    if (raw.isEmpty) return;
+
+    s.available.value = filterAvailableAgainstInstalled(raw, s.installed.value);
+    detectUpdates(raw, type);
+  }
+
   Future<List<Source>> fetchExtensions(ItemType type) async {
     var s = state(type);
     s.loadingAvailable.value = true;
@@ -348,8 +447,8 @@ abstract class Extension {
       try {
         final repoSources = await fetchRepo(repo, type);
         for (final src in repoSources) {
-          if (src.id != null && !seen.contains(src.id)) {
-            seen.add(src.id!);
+          final key = _dedupeKey(src);
+          if (seen.add(key)) {
             all.add(src);
           }
         }
@@ -359,13 +458,12 @@ abstract class Extension {
     }
 
     final installed = s.installed.value;
-    final installedIds = installed.map((e) => e.id).toSet();
 
     detectUpdates(all, type);
 
     s.rawAvailable.value = List.unmodifiable(all);
     s.loadingAvailable.value = false;
-    return List.unmodifiable(all.where((src) => !installedIds.contains(src.id)));
+    return filterAvailableAgainstInstalled(all, installed);
   }
 
   List<String> getLanguages(ItemType type) {
@@ -431,12 +529,30 @@ abstract class Extension {
   }
 
   int compareVersions(String v1, String v2) {
-    final a = v1.split('.').map(int.tryParse).toList();
-    final b = v2.split('.').map(int.tryParse).toList();
+    List<int> parseParts(String raw) {
+      var clean = raw.trim();
+      if (clean.startsWith('v') || clean.startsWith('V')) {
+        clean = clean.substring(1).trim();
+      }
+      if (clean.isEmpty) return const [0];
+      return clean
+          .split(RegExp(r'[._+\-]'))
+          .where((s) => s.isNotEmpty)
+          .map((seg) {
+            final direct = int.tryParse(seg);
+            if (direct != null) return direct;
+            final digits = RegExp(r'^(\d+)').firstMatch(seg)?.group(1);
+            return digits != null ? (int.tryParse(digits) ?? 0) : 0;
+          })
+          .toList();
+    }
+
+    final a = parseParts(v1);
+    final b = parseParts(v2);
 
     for (int i = 0; i < a.length || i < b.length; i++) {
-      final n1 = i < a.length ? a[i] ?? 0 : 0;
-      final n2 = i < b.length ? b[i] ?? 0 : 0;
+      final n1 = i < a.length ? a[i] : 0;
+      final n2 = i < b.length ? b[i] : 0;
 
       if (n1 != n2) return n1.compareTo(n2);
     }

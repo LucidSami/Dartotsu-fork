@@ -113,69 +113,80 @@ class AlertDialogBuilder {
 
   Future<T?> show<T>() {
     _onAttach?.call();
+    var didCallOnShow = false;
 
     return showDialog<T>(
       context: context,
       barrierDismissible: _cancelable,
       builder: (BuildContext dialogContext) {
-        final mediaQuery = MediaQuery.maybeOf(dialogContext) ?? MediaQuery.maybeOf(context);
+        final mediaQuery =
+            MediaQuery.maybeOf(dialogContext) ?? MediaQuery.maybeOf(context);
         final screenWidth = mediaQuery?.size.width ?? 400.0;
         final screenHeight = mediaQuery?.size.height ?? 800.0;
         final viewInsetsBottom = mediaQuery?.viewInsets.bottom ?? 0.0;
+        final safeVertical = mediaQuery?.padding.vertical ?? 0.0;
+        final availableHeight =
+            (screenHeight - viewInsetsBottom - safeVertical - 48.0)
+                .clamp(160.0, screenHeight * 0.85);
+        final contentMaxHeight =
+            (availableHeight - 130.0).clamp(64.0, screenHeight * 0.6);
+        final maxDialogWidth = (screenWidth * 0.88).clamp(280.0, 520.0);
         final theme = Theme.of(dialogContext).colorScheme;
 
-        _onShow?.call();
-        return Padding(
-          padding: EdgeInsets.only(bottom: viewInsetsBottom),
-          child: Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: screenWidth * 0.8,
-              ),
-              child: IntrinsicWidth(
-                child: ThemedContainer(
-                  context: dialogContext,
-                  padding: const EdgeInsets.all(20),
-                  borderRadius: BorderRadius.circular(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_titleWidget != null || _title != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: _titleWidget ??
-                              Text(
-                                _title ?? '',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.primary,
-                                ),
+        if (!didCallOnShow) {
+          didCallOnShow = true;
+          _onShow?.call();
+        }
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxDialogWidth,
+              maxHeight: availableHeight,
+            ),
+            child: IntrinsicWidth(
+              child: ThemedContainer(
+                context: dialogContext,
+                padding: const EdgeInsets.all(20),
+                borderRadius: BorderRadius.circular(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_titleWidget != null || _title != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _titleWidget ??
+                            Text(
+                              _title ?? '',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: theme.primary,
                               ),
+                            ),
+                      ),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: contentMaxHeight,
                         ),
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: screenHeight * 0.6,
-                          ),
-                          child: StatefulBuilder(
-                            builder:
-                                (BuildContext builderContext, StateSetter setState) =>
-                                    _buildContent(builderContext, setState),
-                          ),
+                        child: StatefulBuilder(
+                          builder: (BuildContext builderContext,
+                                  StateSetter setState) =>
+                              _buildContent(builderContext, setState),
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: _buildActions(dialogContext),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: _buildActions(dialogContext),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -361,9 +372,11 @@ class AlertDialogBuilder {
     final width = (mediaQuery?.size.width ?? 400.0) * 0.7;
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minWidth: width,
+        minWidth: width.clamp(220.0, 460.0),
       ),
-      child: _customView ?? Text(_message ?? ''),
+      child: SingleChildScrollView(
+        child: _customView ?? Text(_message ?? ''),
+      ),
     );
   }
 

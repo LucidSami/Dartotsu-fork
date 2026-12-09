@@ -180,10 +180,20 @@ jobs:
             exit 1
           fi
           bash scripts/package_linux_bundle.sh "$BUNDLE_DIR"
+          restore_wpe() {
+            if [ -d "/usr/lib/wpe-webkit-2.0.host-hidden" ] && [ ! -e "/usr/lib/wpe-webkit-2.0" ]; then
+              mv /usr/lib/wpe-webkit-2.0.host-hidden /usr/lib/wpe-webkit-2.0
+            fi
+          }
+          trap restore_wpe EXIT
+          if [ -d "/usr/lib/wpe-webkit-2.0" ]; then
+            mv /usr/lib/wpe-webkit-2.0 /usr/lib/wpe-webkit-2.0.host-hidden
+          fi
           rc=0
-          LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 8 xvfb-run -a "$BUNDLE_DIR/dartotsu" > /tmp/dartotsu-smoke.log 2>&1 || rc=$?
+          ABS_BUNDLE_DIR="$(cd "$BUNDLE_DIR" && pwd)"
+          (cd /tmp && env -u LD_LIBRARY_PATH LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 8 xvfb-run -a "$ABS_BUNDLE_DIR/dartotsu" > /tmp/dartotsu-smoke.log 2>&1) || rc=$?
           cat /tmp/dartotsu-smoke.log || true
-          if [ "$rc" -eq 127 ] || [ "$rc" -eq 134 ] || [ "$rc" -eq 139 ] || grep -q "error while loading shared libraries" /tmp/dartotsu-smoke.log; then
+          if [ "$rc" -ne 124 ] || grep -qE "Unable to spawn|ERROR \*\*:|error while loading shared libraries|Segmentation fault|Unhandled Exception" /tmp/dartotsu-smoke.log; then
             echo "Linux launch smoke test failed (exit code $rc)" >&2
             exit 1
           fi

@@ -59,6 +59,7 @@ class LnReaderExtensions extends Extension {
   Future<void> fetchInstalledNovelExtensions() async {
     await super.fetchInstalledNovelExtensions();
     novel.installed.value = _loadInstalled(ItemType.novel);
+    reconcileInstalledWithAvailable(ItemType.novel);
   }
 
   // --- repos -------------------------------------------------------------
@@ -67,19 +68,9 @@ class LnReaderExtensions extends Extension {
   Stream<double> addRepo(String repoUrl, ItemType type) {
     return progressStream((_) async {
       try {
-        var inputUrl = repoUrl.trim();
-        if (inputUrl.contains('github.com') && inputUrl.contains('/blob/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/blob/', '/');
-        } else if (inputUrl.contains('github.com') && inputUrl.contains('/tree/')) {
-          inputUrl = inputUrl
-              .replaceFirst('github.com', 'raw.githubusercontent.com')
-              .replaceFirst('/tree/', '/');
-        }
-
-        if (!inputUrl.startsWith('http://') && !inputUrl.startsWith('https://')) {
-          inputUrl = 'https://$inputUrl';
+        final inputUrl = Extension.normalizeRepoUrl(repoUrl);
+        if (inputUrl.isEmpty) {
+          throw Exception("Invalid repo URL");
         }
 
         final uri = Uri.tryParse(inputUrl);
@@ -227,12 +218,27 @@ class LnReaderExtensions extends Extension {
       final i = list.indexWhere((e) => e.id == s.id);
       if (i == -1) return;
 
+      final raw = state(type).rawAvailable.value;
+      final repoMatch = raw.whereType<LSource>().where((e) => e.id == s.id).firstOrNull;
+      final cssUrl = repoMatch?.customCssUrl ?? s.customCssUrl;
+      String? updatedCss;
+      if (cssUrl != null && cssUrl.isNotEmpty) {
+        try {
+          final css = await _client.get(Uri.parse(cssUrl));
+          if (css.statusCode == 200) updatedCss = css.body;
+        } catch (_) {}
+      }
+
       list[i] = list[i]
         ..sourceCode = res.body
-        ..version = s.versionLast ?? s.version
+        ..customCssUrl = cssUrl ?? list[i].customCssUrl
+        ..customCss = updatedCss ?? list[i].customCss
+        ..version = repoMatch?.version ?? s.versionLast ?? s.version
+        ..versionLast = null
         ..hasUpdate = false;
       _saveInstalled(list, type);
       state(type).installed.value = List.unmodifiable(list);
+      detectUpdates(raw, type);
     });
   }
 
@@ -250,13 +256,17 @@ class LnReaderExtensions extends Extension {
       if (repo == null) continue;
 
       if (compareVersions(repo.version ?? "0", inst.version ?? "0") > 0) {
+        final lRepo = repo as LSource;
         installed[i] = inst
           ..hasUpdate = true
-          ..versionLast = repo.version
-          ..sourceCodeUrl = (repo as LSource).sourceCodeUrl;
+          ..versionLast = lRepo.version
+          ..sourceCodeUrl = lRepo.sourceCodeUrl
+          ..customCssUrl = lRepo.customCssUrl ?? inst.customCssUrl;
         changed = true;
-      } else if (inst.hasUpdate == true) {
-        installed[i] = inst..hasUpdate = false;
+      } else if (inst.hasUpdate == true || inst.versionLast != null) {
+        installed[i] = inst
+          ..hasUpdate = false
+          ..versionLast = null;
         changed = true;
       }
     }

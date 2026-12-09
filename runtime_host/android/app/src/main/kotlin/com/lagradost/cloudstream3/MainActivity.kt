@@ -24,56 +24,147 @@ val app: Requests by lazy {
         level = HttpLoggingInterceptor.Level.BASIC
     }
     
+    val mergedCookieStore =
+        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, okhttp3.Cookie>>()
+    val cloudflareCookieNames = setOf(
+        "cf_clearance",
+        "__cf_bm",
+        "cf_chl_2",
+        "cf_chl_prog",
+        "cf_chl_rc_ni",
+    )
+
     val clientBuilder = OkHttpClient.Builder()
-        .addInterceptor(logging)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .cookieJar(object : okhttp3.CookieJar {
-            private val cookieStore = java.util.concurrent.ConcurrentHashMap<String, List<okhttp3.Cookie>>()
-            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
-                cookieStore[url.host] = cookies
-                try {
-                    val cookieManager = android.webkit.CookieManager.getInstance()
-                    val urlStr = url.toString()
-                    cookies.forEach { cookieManager.setCookie(urlStr, it.toString()) }
-                    cookieManager.flush()
-                } catch (_: Throwable) {}
+        .addInterceptor { chain ->
+            val originalRequest = chain.request()
+            val url = originalRequest.url
+            val host = url.host
+            val nowMs = System.currentTimeMillis()
+
+            // Parse explicit Cookie header(s) from the caller (e.g. NiceHttp `cookies = this.cookies`)
+            // and NEVER overwrite explicit cookie values with stale CookieManager or jar entries.
+            val mergedCookies = LinkedHashMap<String, String>()
+            for (headerValue in originalRequest.headers("Cookie")) {
+                for (pair in headerValue.split(";")) {
+                    val clean = pair.trim()
+                    if (clean.isEmpty()) continue
+                    val eqIdx = clean.indexOf('=')
+                    if (eqIdx > 0) {
+                        val name = clean.substring(0, eqIdx).trim()
+                        val value = clean.substring(eqIdx + 1).trim()
+                        if (name.isNotEmpty()) {
+                            mergedCookies[name] = value
+                        }
+                    }
+                }
             }
-            override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
-                val list = mutableListOf<okhttp3.Cookie>()
-                try {
-                    val cookieManager = android.webkit.CookieManager.getInstance()
-                    val hostUrl = "${url.scheme}://${url.host}"
-                    val cookieStrings = listOfNotNull(
-                        cookieManager.getCookie(url.toString()),
-                        cookieManager.getCookie(hostUrl),
-                    )
-                    for (cookieString in cookieStrings) {
-                        if (cookieString.isEmpty()) continue
-                        cookieString.split(";").forEach { pair ->
-                            val cleanPair = pair.trim()
-                            if (cleanPair.isNotEmpty()) {
-                                val cookie = okhttp3.Cookie.parse(url, cleanPair)
-                                if (cookie != null && list.none { it.name == cookie.name }) {
-                                    list.add(cookie)
+
+            var addedSupplemental = false
+
+            // Supplemental cookies from in-memory per-host store (expired entries pruned).
+            val hostJar = mergedCookieStore[host]
+            if (hostJar != null) {
+                val iterator = hostJar.entries.iterator()
+                while (iterator.hasNext()) {
+                    val entry = iterator.next()
+                    val cookie = entry.value
+                    if (cookie.expiresAt < nowMs) {
+                        iterator.remove()
+                        continue
+                    }
+                    if (!mergedCookies.containsKey(cookie.name) && cookie.matches(url)) {
+                        mergedCookies[cookie.name] = cookie.value
+                        addedSupplemental = true
+                    }
+                }
+            }
+
+            // Supplemental cookies from Android WebView CookieManager (host + parent domain).
+            try {
+                val cookieManager = android.webkit.CookieManager.getInstance()
+                val hostUrl = "${url.scheme}://$host"
+                val parentUrl = host.split(".").let { parts ->
+                    if (parts.size > 2) "${url.scheme}://${parts.takeLast(2).joinToString(".")}" else null
+                }
+                val cookieStrings = listOfNotNull(
+                    cookieManager.getCookie(url.toString()),
+                    cookieManager.getCookie(hostUrl),
+                    parentUrl?.let { cookieManager.getCookie(it) },
+                )
+                for (cookieString in cookieStrings) {
+                    if (cookieString.isEmpty()) continue
+                    for (pair in cookieString.split(";")) {
+                        val cleanPair = pair.trim()
+                        if (cleanPair.isEmpty()) continue
+                        val cookie = okhttp3.Cookie.parse(url, cleanPair)
+                        if (cookie != null) {
+                            if (!mergedCookies.containsKey(cookie.name) && cookie.expiresAt >= nowMs) {
+                                mergedCookies[cookie.name] = cookie.value
+                                addedSupplemental = true
+                            }
+                        } else {
+                            val eqIdx = cleanPair.indexOf('=')
+                            if (eqIdx > 0) {
+                                val name = cleanPair.substring(0, eqIdx).trim()
+                                val value = cleanPair.substring(eqIdx + 1).trim()
+                                if (name.isNotEmpty() && !mergedCookies.containsKey(name)) {
+                                    mergedCookies[name] = value
+                                    addedSupplemental = true
                                 }
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    System.err.println("[Cloudstream-Android] Failed to load cookies from CookieManager: ${e.message}")
                 }
-                val memoryCookies = cookieStore[url.host]
-                if (memoryCookies != null) {
-                    for (cookie in memoryCookies) {
-                        if (list.none { it.name == cookie.name }) {
-                            list.add(cookie)
+            } catch (e: Exception) {
+                System.err.println("[Cloudstream-Android] Failed to load cookies from CookieManager: ${e.message}")
+            }
+
+            val reqToSend = if (addedSupplemental && mergedCookies.isNotEmpty()) {
+                val cookieHeader = mergedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                originalRequest.newBuilder().header("Cookie", cookieHeader).build()
+            } else {
+                originalRequest
+            }
+
+            val response = chain.proceed(reqToSend)
+
+            // Merge response Set-Cookie headers by cookie name instead of replacing the host list.
+            val responseCookies = okhttp3.Cookie.parseAll(url, response.headers)
+            if (responseCookies.isNotEmpty()) {
+                val storeForHost = mergedCookieStore.computeIfAbsent(host) {
+                    java.util.concurrent.ConcurrentHashMap()
+                }
+                val respNowMs = System.currentTimeMillis()
+                var cfCookieChanged = false
+                for (cookie in responseCookies) {
+                    if (cookie.expiresAt <= respNowMs) {
+                        storeForHost.remove(cookie.name)
+                    } else {
+                        storeForHost[cookie.name] = cookie
+                        if (cookie.name.lowercase() in cloudflareCookieNames) {
+                            cfCookieChanged = true
                         }
                     }
                 }
-                return list
+                if (cfCookieChanged) {
+                    try {
+                        val cookieManager = android.webkit.CookieManager.getInstance()
+                        val urlStr = url.toString()
+                        for (cookie in responseCookies) {
+                            if (cookie.name.lowercase() in cloudflareCookieNames && cookie.expiresAt > respNowMs) {
+                                cookieManager.setCookie(urlStr, cookie.toString())
+                            }
+                        }
+                        cookieManager.flush()
+                    } catch (_: Throwable) {}
+                }
             }
-        })
+
+            response
+        }
+        .addInterceptor(logging)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val request = chain.request()
             val host = request.url.host

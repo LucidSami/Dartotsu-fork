@@ -94,6 +94,9 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
   }
 
   @override
+  bool get refreshExtensionCountOnFetch => true;
+
+  @override
   Future<void> fetchInstalledAnimeExtensions() async {
     await super.fetchInstalledAnimeExtensions();
 
@@ -101,6 +104,7 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
       'getInstalledAnimeExtensions',
       ItemType.anime,
     );
+    reconcileInstalledWithAvailable(ItemType.anime);
   }
 
   @override
@@ -111,6 +115,7 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
       'getInstalledMangaExtensions',
       ItemType.manga,
     );
+    reconcileInstalledWithAvailable(ItemType.manga);
   }
 
   @override
@@ -290,10 +295,6 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         }
       }
 
-      final avail = state(type).available;
-
-      avail.value = avail.value.where((e) => e.id != aSource.id).toList();
-
       switch (aSource.itemType) {
         case ItemType.anime:
           await fetchInstalledAnimeExtensions();
@@ -310,7 +311,12 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
           throw Exception('Unsupported item type: ${source.itemType}');
       }
       final raw = state(type).rawAvailable.value;
-      detectUpdates(raw, type);
+      if (raw.isNotEmpty) {
+        reconcileInstalledWithAvailable(type);
+      } else {
+        final avail = state(type).available;
+        avail.value = avail.value.where((e) => e.id != aSource.id).toList();
+      }
     } catch (e) {
       Logger.log('Error installing source: $e');
       rethrow;
@@ -381,12 +387,11 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
         }
         final raw = state(type).rawAvailable.value;
         final installed = state(type).installed.value;
-        final installedIds = installed.map((e) => e.id).toSet();
-
-        state(type).available.value = List.unmodifiable(
-          raw.where((e) => !installedIds.contains(e.id)),
-        );
-        detectUpdates(raw, type);
+        if (raw.isNotEmpty) {
+          state(type).available.value =
+              Extension.filterAvailableAgainstInstalled(raw, installed);
+          detectUpdates(raw, type);
+        }
         return;
       }
 
@@ -419,12 +424,11 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
         final raw = state(type).rawAvailable.value;
         final installed = state(type).installed.value;
-        final installedIds = installed.map((e) => e.id).toSet();
-
-        state(type).available.value = List.unmodifiable(
-          raw.where((e) => !installedIds.contains(e.id)),
-        );
-        detectUpdates(raw, type);
+        if (raw.isNotEmpty) {
+          state(type).available.value =
+              Extension.filterAvailableAgainstInstalled(raw, installed);
+          detectUpdates(raw, type);
+        }
         return;
       }
 
@@ -464,12 +468,11 @@ class AniyomiExtensions extends Extension with TachiyomiRepoBackend {
 
       final raw = state(type).rawAvailable.value;
       final installed = state(type).installed.value;
-      final installedIds = installed.map((e) => e.id).toSet();
-
-      state(type).available.value = List.unmodifiable(
-        raw.where((e) => !installedIds.contains(e.id)),
-      );
-      detectUpdates(raw, type);
+      if (raw.isNotEmpty) {
+        state(type).available.value =
+            Extension.filterAvailableAgainstInstalled(raw, installed);
+        detectUpdates(raw, type);
+      }
     } catch (e) {
       Logger.log('Error uninstalling source: $e');
       rethrow;

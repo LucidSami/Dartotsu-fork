@@ -523,13 +523,18 @@ abstract class BaseParser extends GetxController {
     Media mediaData,
     Function(DMedia)? onChange,
   ) async {
+    final activeSource = source.value;
+    if (activeSource == null) return;
     var dialog = WrongTitleDialog(
-      source: source.value!,
+      source: activeSource,
       mediaData: mediaData,
       selectedMedia: selectedMedia,
       onChanged: (m) {
+        _currentOperation?.cancel();
+        _usedCachedShowResponse = false;
+        error.value = null;
         selectedMedia.value = m;
-        _saveShowResponse(mediaData, m, source.value!, selected: true);
+        _saveShowResponse(mediaData, m, activeSource, selected: true);
         onChange?.call(m);
       },
     );

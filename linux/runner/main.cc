@@ -35,9 +35,11 @@ void ConfigureBundledWebKitEnvironment() {
     if (IsDirectory(injected_bundle_dir)) {
       setenv("WEBKIT_INJECTED_BUNDLE_PATH", injected_bundle_dir.c_str(), 0);
     }
-  }
-
-  if (access("/usr/bin/bwrap", X_OK) != 0) {
+    // Bubblewrap cannot bind-mount arbitrary portable extraction dirs under
+    // $EXE_DIR/lib into a user-namespace rootfs, so disable WPE bwrap unless
+    // explicitly overridden by the environment.
+    setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1", 0);
+  } else if (access("/usr/bin/bwrap", X_OK) != 0) {
     setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1", 0);
   }
 }

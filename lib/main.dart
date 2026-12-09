@@ -84,16 +84,30 @@ void main(List<String> args) async {
         );
       };
       Get.log = (text, {isError = false}) => debugPrint(text);
-      await init();
-      runApp(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider(create: (_) => ThemeNotifier()),
-            ChangeNotifierProvider(create: (_) => MediaServiceProvider()),
-          ],
-          child: const MyApp(),
-        ),
-      );
+      try {
+        await init();
+        runApp(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(create: (_) => ThemeNotifier()),
+              ChangeNotifierProvider(create: (_) => MediaServiceProvider()),
+            ],
+            child: const MyApp(),
+          ),
+        );
+      } catch (error, stackTrace) {
+        debugPrint('Fatal startup initialization error: $error\n$stackTrace');
+        runApp(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: ErrorScreen(
+              error: error.toString(),
+              stackTrace: stackTrace.toString(),
+              softCrash: false,
+            ),
+          ),
+        );
+      }
     },
     (error, stackTrace) {
       debugPrint('Uncaught error: $error\n$stackTrace');
@@ -150,13 +164,29 @@ Future init() async {
     },
   );
 
-  await Logger.init();
-  await MpvConf.init();
+  try {
+    await Logger.init();
+  } catch (e) {
+    debugPrint('Logger.init failed: $e');
+  }
+  try {
+    await MpvConf.init();
+  } catch (e) {
+    debugPrint('MpvConf.init failed: $e');
+  }
   MediaService.init();
   TypeFactory.init();
 
-  MediaKit.ensureInitialized();
-  await initializeDateFormatting();
+  try {
+    MediaKit.ensureInitialized();
+  } catch (e) {
+    debugPrint('MediaKit.ensureInitialized failed: $e');
+  }
+  try {
+    await initializeDateFormatting();
+  } catch (e) {
+    debugPrint('initializeDateFormatting failed: $e');
+  }
 
   initDeepLinkListener();
   initIntentListener();
@@ -192,18 +222,22 @@ void initIntentListener() async {
 }
 
 void initDeepLinkListener() async {
-  final appLink = AppLinks();
   try {
-    final initialUri = await appLink.getInitialLink();
-    if (initialUri != null) _handleDeepLink(initialUri);
-  } catch (err) {
-    snackString('Error getting initial deep link: $err');
-  }
+    final appLink = AppLinks();
+    try {
+      final initialUri = await appLink.getInitialLink();
+      if (initialUri != null) _handleDeepLink(initialUri);
+    } catch (err) {
+      debugPrint('Error getting initial deep link: $err');
+    }
 
-  appLink.uriLinkStream.listen(
-    (uri) => _handleDeepLink(uri),
-    onError: (err) => snackString('Error Opening link: $err'),
-  );
+    appLink.uriLinkStream.listen(
+      (uri) => _handleDeepLink(uri),
+      onError: (err) => debugPrint('Error opening deep link: $err'),
+    );
+  } catch (err) {
+    debugPrint('AppLinks initialization skipped: $err');
+  }
 }
 
 void _handleDeepLink(Uri uri) {

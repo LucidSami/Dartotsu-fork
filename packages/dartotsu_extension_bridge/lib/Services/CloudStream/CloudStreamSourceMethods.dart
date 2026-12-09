@@ -39,6 +39,22 @@ class CloudStreamSourceMethods<T extends Source>
       EventChannel('cloudstreamExtensionBridge/videoStream');
 
   @override
+  Future<Pages> search(String query, int page, List<dynamic> filters) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) {
+      return Pages(list: [], hasNextPage: false);
+    }
+    final result = await bridge.call<Map<String, dynamic>>('search', {
+      'apiName': source.id,
+      'sourceId': source.id,
+      'isAnime': isAnime,
+      'query': cleanQuery,
+      'page': page,
+    });
+    return compute(Pages.fromJson, result);
+  }
+
+  @override
   Future<Pages> getPopular(int page) async {
     if (Platform.isAndroid) {
       return Pages(list: [], hasNextPage: false);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dartotsu/Theme/ThemeManager.dart';
 import 'package:dartotsu/Widgets/AlertDialogBuilder.dart';
 import 'package:dartotsu_extension_bridge/Extensions/DownloadablePlugin.dart';
@@ -290,63 +292,66 @@ class ExtensionScreenState extends State<ExtensionScreen>
   void _showAddRepoDialog(ItemType type) {
     final controller = TextEditingController();
 
+    Future<void> submitRepoUrl(String rawInput) async {
+      final raw = rawInput.trim();
+      if (raw.isEmpty) return;
+
+      final ext = manager[type];
+      final allowCuttly = ext.id.toLowerCase().contains('cloudstream');
+      final url = Extension.normalizeRepoUrl(
+        raw,
+        allowCuttlyShortcode: allowCuttly,
+      );
+
+      snackString("Adding repository...");
+      try {
+        await ext.addRepo(url, type).drain();
+        await ext.fetchExtension(type);
+
+        final updatedRepos = ext.loadRepos(type);
+        if (updatedRepos.isNotEmpty) {
+          ext.state(type).repos.value = updatedRepos;
+          ext.state(type).activeRepo.value =
+              ext.loadActiveRepo(type) ?? updatedRepos.last;
+        }
+
+        snackString("Repository added successfully");
+      } catch (e) {
+        snackString("Failed to add repository: $e");
+      }
+    }
+
     AlertDialogBuilder(context)
       ..setTitle("Add ${type.name.capitalizeFirst} Repository")
       ..setCustomView(
-        TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: "Repository URL",
+        Builder(
+          builder: (fieldCtx) => TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLines: 1,
+            onSubmitted: (value) {
+              Navigator.of(fieldCtx).pop();
+              unawaited(submitRepoUrl(value));
+            },
+            decoration: const InputDecoration(
+              hintText: "Repository URL",
+            ),
           ),
         ),
       )
-      ..setPositiveButton(getString.ok, () async {
-        var url = controller.text.trim();
-        if (url.isEmpty) return;
-
-        if (url.startsWith("cloudstreamrepo://")) {
-          url = url.substring("cloudstreamrepo://".length).trim();
-        }
-
-        if (url.contains("github.com") && url.contains("/blob/")) {
-          url = url
-              .replaceFirst("github.com", "raw.githubusercontent.com")
-              .replaceFirst("/blob/", "/");
-        } else if (url.contains("github.com") && url.contains("/tree/")) {
-          url = url
-              .replaceFirst("github.com", "raw.githubusercontent.com")
-              .replaceFirst("/tree/", "/");
-        }
-
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-          if (!url.contains(".") && !url.contains("/") && !url.contains(":")) {
-            url = "https://cutt.ly/$url";
-          } else {
-            url = "https://$url";
-          }
-        }
-
-        snackString("Adding repository...");
-        try {
-          await manager[type].addRepo(url, type).drain();
-          await manager[type].fetchExtension(type);
-
-          final ext = manager[type];
-          final updatedRepos = ext.loadRepos(type);
-          if (updatedRepos.isNotEmpty) {
-            ext.state(type).repos.value = updatedRepos;
-            ext.state(type).activeRepo.value =
-                ext.loadActiveRepo(type) ?? updatedRepos.last;
-          }
-
-          snackString("Repository added successfully");
-        } catch (e) {
-          snackString("Failed to add repository: $e");
-        }
+      ..setPositiveButton(getString.ok, () {
+        unawaited(submitRepoUrl(controller.text));
       })
       ..setNegativeButton(getString.cancel, null)
-      ..show();
+      ..show().whenComplete(() {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          controller.dispose();
+        });
+      });
   }
 
   Widget _buildRepoManager() {
