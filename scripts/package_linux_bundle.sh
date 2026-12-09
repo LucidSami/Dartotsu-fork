@@ -235,7 +235,9 @@ do
 done
 
 if command -v nm >/dev/null 2>&1; then
-  if ! nm -D "$BUNDLE_DIR/dartotsu" | grep -qE ' T g_subprocess_launcher_spawnv$'; then
+  # Capture first: `nm | grep -q` under pipefail fails with SIGPIPE on a match.
+  exported_syms="$(nm -D --defined-only "$BUNDLE_DIR/dartotsu" 2>/dev/null || true)"
+  if ! grep -qE ' [Tt] g_subprocess_launcher_spawnv$' <<<"$exported_syms"; then
     echo "Expected $BUNDLE_DIR/dartotsu to export g_subprocess_launcher_spawnv" >&2
     exit 1
   fi
