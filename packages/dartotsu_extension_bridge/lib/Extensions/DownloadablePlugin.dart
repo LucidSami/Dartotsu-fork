@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../AnymeXBridge.dart';
 import '../Logger.dart';
 import '../NetworkClient.dart';
+import '../Runtime/BundledRuntimeLocator.dart';
 import '../Runtime/RuntimePaths.dart';
 import '../Settings/KvStore.dart';
 import '../dartotsu_extension_bridge.dart';
@@ -15,9 +16,12 @@ import '../dartotsu_extension_bridge.dart';
 abstract class DownloadablePlugin {
   String get name;
   String get fileName;
-  bool get isBuiltIn => Platform.isAndroid;
+  String? get bundledPath =>
+      Platform.isAndroid ? null : BundledRuntimeLocator.resolvePluginPath(fileName);
 
-  final RxBool installed = false.obs;
+  bool get isBuiltIn => Platform.isAndroid || bundledPath != null;
+
+  late final RxBool installed = isBuiltIn.obs;
   final RxBool availableInRepo = false.obs;
   final _client = MClient.init();
 
@@ -130,6 +134,8 @@ abstract class DownloadablePlugin {
   }
 
   Future<String> getPath() async {
+    final bundled = bundledPath;
+    if (bundled != null) return bundled;
     final file = await _file;
     return file.path;
   }

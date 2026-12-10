@@ -68,7 +68,7 @@ download_verified() {
   mv "${temporary}" "${destination}"
 }
 
-# The shim JAR may be staged by hand; download without pinning a stale hash since `latest` is a rolling tag.
+# Note: pre-staged ${RUNTIME_DIR}/plugins/*.jar files are preserved intentionally.
 if [ ! -f "${RUNTIME_DIR}/embedded-bridge.jar" ] && [ ! -f "${BRIDGE_JAR}" ]; then
   temporary="${BRIDGE_JAR}.download"
   rm -f "${temporary}"
@@ -159,7 +159,7 @@ mkdir -p "${FRAMEWORKS_DIR}" "${RUNTIME_DIR}/lib/security"
   -framework "${DEVICE_FRAMEWORK}" \
   -framework "${SIMULATOR_FRAMEWORK}" \
   -output "${FRAMEWORKS_DIR}/OpenJDKRuntime.xcframework"
-if [ -f "${BRIDGE_JAR}" ]; then
+if [ ! -f "${RUNTIME_DIR}/embedded-bridge.jar" ] && [ -f "${BRIDGE_JAR}" ]; then
   /bin/cp "${BRIDGE_JAR}" "${RUNTIME_DIR}/embedded-bridge.jar"
 fi
 /bin/cp "${WORK_DIR}/java-logging-shim.jar" "${RUNTIME_DIR}/java-logging-shim.jar"

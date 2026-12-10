@@ -3,6 +3,7 @@ package com.aayush262.dartotsu_extension_bridge
 import androidx.core.net.toUri
 import com.aayush262.dartotsu_extension_bridge.aniyomi.AnimeSourceMethods
 import com.aayush262.dartotsu_extension_bridge.aniyomi.AniyomiExtensionManager
+import com.aayush262.dartotsu_extension_bridge.aniyomi.AniyomiSourceMethods
 import com.aayush262.dartotsu_extension_bridge.aniyomi.MangaSourceMethods
 import com.aayush262.dartotsu_extension_bridge.common.ExtensionBridgeApi
 import com.aayush262.dartotsu_extension_bridge.network.Network.enableNetworking
@@ -263,20 +264,16 @@ class AniyomiExtensionApi : ExtensionApi, ExtensionBridgeApi {
             pages.map { it.toPayload(source) })
     }
 
-    private fun Page.toPayload(source: eu.kanade.tachiyomi.source.Source): Map<String, Any> {
-        if (source is HttpSource) {
-            try {
-                val req = source.imageRequest(this)
-                val headers = req.headers.toMap().toMutableMap()
-                return mapOf(
-                    "url" to req.url.toString(),
-                    "headers" to headers
-                )
-            } catch (_: Throwable) {}
+    private fun Page.toPayload(source: AniyomiSourceMethods): Map<String, Any> {
+        source.getPageRequestInfo(this)?.let { (reqUrl, reqHeaders) ->
+            return mapOf(
+                "url" to reqUrl,
+                "headers" to reqHeaders
+            )
         }
 
         val finalUrl = imageUrl?.takeIf { it.isNotBlank() } ?: url.orEmpty()
-        val baseUrl = (source as? HttpSource)?.baseUrl ?: ""
+        val baseUrl = source.baseUrl.orEmpty()
         val headers = mutableMapOf<String, String>()
         if (baseUrl.isNotBlank()) {
             headers["Referer"] = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"

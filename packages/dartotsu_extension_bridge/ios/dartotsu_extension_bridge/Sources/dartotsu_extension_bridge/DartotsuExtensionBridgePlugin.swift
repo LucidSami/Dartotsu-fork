@@ -64,6 +64,9 @@ public final class DartotsuExtensionBridgePlugin: NSObject, FlutterPlugin {
         Self.finish(result, error: error, ok: nil)
       }
 
+    case "getRuntimeResourcePath":
+      result(EmbeddedJvmRuntimeResourcePath())
+
     default:
       result(FlutterMethodNotImplemented)
     }

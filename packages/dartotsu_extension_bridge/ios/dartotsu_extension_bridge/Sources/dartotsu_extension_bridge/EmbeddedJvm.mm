@@ -674,6 +674,10 @@ void EmbeddedJvmResume(EmbeddedJvmCompletion completion) {
   CallVoidLifecycle(gResumeMethod, @"resume", completion);
 }
 
+NSString *_Nullable EmbeddedJvmRuntimeResourcePath(void) {
+  return EmbeddedRuntimeResourcePath();
+}
+
 #else  // TARGET_OS_SIMULATOR
 
 namespace {
@@ -707,5 +711,8 @@ void EmbeddedJvmUnload(NSString *jarPath, EmbeddedJvmCompletion completion) {
 }
 void EmbeddedJvmPause(EmbeddedJvmCompletion completion) { completion(nil); }
 void EmbeddedJvmResume(EmbeddedJvmCompletion completion) { completion(nil); }
+NSString *_Nullable EmbeddedJvmRuntimeResourcePath(void) {
+  return NSBundle.mainBundle.resourcePath;
+}
 
 #endif

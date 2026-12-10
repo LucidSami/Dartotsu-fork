@@ -234,6 +234,24 @@ do
   fi
 done
 
+if [ "${REQUIRE_BUNDLED_RUNTIME:-0}" = "1" ] || [ -d "$BUNDLE_DIR/data/runtime/plugins" ]; then
+  for req_rt in \
+    "$BUNDLE_DIR/data/runtime/plugins/aniyomiDesktop-plugin.jar" \
+    "$BUNDLE_DIR/data/runtime/plugins/cloudStreamDesktop-plugin.jar" \
+    "$BUNDLE_DIR/data/runtime/jre-21/bin/java"
+  do
+    if [ ! -e "$req_rt" ]; then
+      echo "Missing required Linux built-in runtime artifact: $req_rt" >&2
+      exit 1
+    fi
+  done
+  chmod +x "$BUNDLE_DIR/data/runtime/jre-21/bin/java"
+  if ! env -u LD_LIBRARY_PATH "$BUNDLE_DIR/data/runtime/jre-21/bin/java" -version >/dev/null 2>&1; then
+    echo "Bundled Linux JRE 21 failed health check" >&2
+    exit 1
+  fi
+fi
+
 if command -v nm >/dev/null 2>&1; then
   # Capture first: `nm | grep -q` under pipefail fails with SIGPIPE on a match.
   exported_syms="$(nm -D --defined-only "$BUNDLE_DIR/weebverse" 2>/dev/null || true)"

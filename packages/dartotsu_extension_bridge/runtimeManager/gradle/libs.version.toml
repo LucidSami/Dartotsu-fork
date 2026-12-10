@@ -3,7 +3,7 @@ kotlin = "2.4.0"
 shadow = "9.4.2"
 android-gradle = "9.2.1"
 
-compileSdk = "37"
+compileSdk = "36"
 targetSdk = "36"
 minSdk = "24"
 
@@ -30,4 +30,5 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "android-gradle" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 android-lint = { id = "com.android.lint", version.ref = "android-gradle" }

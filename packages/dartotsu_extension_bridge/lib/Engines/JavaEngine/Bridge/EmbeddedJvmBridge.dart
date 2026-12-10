@@ -37,6 +37,14 @@ class EmbeddedJvmBridge implements JavaBridge {
   String? _jarPath;
   bool _loaded = false;
 
+  static Future<String?> getRuntimeResourcePath() async {
+    try {
+      return await _channel.invokeMethod<String>('getRuntimeResourcePath');
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<void> init({required String pluginJarPath}) async {
     if (_loaded) return;

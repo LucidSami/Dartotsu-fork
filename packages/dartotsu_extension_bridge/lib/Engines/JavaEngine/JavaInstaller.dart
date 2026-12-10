@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../Logger.dart';
 import '../../NetworkClient.dart';
+import '../../Runtime/BundledRuntimeLocator.dart';
 import '../../dartotsu_extension_bridge.dart';
 
 class JavaRuntimeManager {
@@ -37,7 +38,27 @@ class JavaRuntimeManager {
   }
 
   static Future<bool> isInstalled() async {
-    return await getSystemJavaPath() != null || await getJavaPath() != null;
+    return await getBundledJavaPath() != null ||
+        await getSystemJavaPath() != null ||
+        await getJavaPath() != null;
+  }
+
+  static Future<String?> getBundledJavaPath() async {
+    final bundled = BundledRuntimeLocator.resolveBundledJavaPath();
+    if (bundled == null) return null;
+    try {
+      final result = await Process.run(bundled, ['-version']);
+      if (result.exitCode == 0) {
+        final version = _parseJavaMajorVersion(
+          '${result.stdout}\n${result.stderr}',
+        );
+        if (version != null && version >= _minJavaMajorVersion) {
+          Logger.log('Bundled Java found (version $version) at $bundled');
+          return bundled;
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   static int? _parseJavaMajorVersion(String versionOutput) {
@@ -88,7 +109,7 @@ class JavaRuntimeManager {
       return _cachedJvmPath;
     }
 
-    final javaPath = await getJavaPath();
+    final javaPath = await getBundledJavaPath() ?? await getJavaPath();
 
     if (javaPath == null || javaPath == 'java') {
       return null;
@@ -127,6 +148,11 @@ class JavaRuntimeManager {
   }
 
   static Future<String?> _ensureInstalledImpl() async {
+    final bundledJre = await getBundledJavaPath();
+    if (bundledJre != null) {
+      return bundledJre;
+    }
+
     final systemJava = await getSystemJavaPath();
 
     if (systemJava != null) {

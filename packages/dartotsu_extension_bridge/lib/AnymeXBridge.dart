@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:flutter/services.dart';
 import 'Logger.dart';
 import 'Settings/KvStore.dart';
+import 'Runtime/BundledRuntimeLocator.dart';
 import 'Runtime/RuntimeDownloader.dart';
 import 'Runtime/RuntimeController.dart';
 import 'Runtime/RuntimePaths.dart';
@@ -193,6 +194,14 @@ class AnymeXRuntimeBridge {
         : defaultBridgePath;
 
     bool exists = await File(bridgePath).exists();
+
+    if (!Platform.isAndroid && BundledRuntimeLocator.hasAnyBundledPlugin) {
+      controller.setReady(true);
+      Logger.log(
+        "AnymeX Bridge ready via bundled desktop/iOS runtime plugins.",
+      );
+      return;
+    }
 
     if (!Platform.isAndroid && !exists) {
       try {

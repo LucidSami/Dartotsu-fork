@@ -90,4 +90,6 @@ abstract class AuthAPI {
     open suspend fun user(token: AuthToken?): AuthUser? = null
 }
 
-abstract class AuthRepo(open val api: AuthAPI)
+abstract class AuthRepo(open val api: AuthAPI) {
+    open fun authUser(): AuthUser? = null
+}

@@ -63,6 +63,8 @@ interface AniyomiSourceMethods {
      */
     suspend fun getPageList(chapter: SChapter): List<Page>
 
+    fun getPageRequestInfo(page: Page): Pair<String, Map<String, String>>? = null
+
     suspend fun fetchPageText(page: Page): String = ""
     fun setupPreferenceScreen(screen: PreferenceScreen)
 

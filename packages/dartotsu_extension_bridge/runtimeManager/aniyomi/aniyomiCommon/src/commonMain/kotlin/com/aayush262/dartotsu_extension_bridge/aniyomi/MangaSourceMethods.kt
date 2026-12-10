@@ -22,6 +22,13 @@ import eu.kanade.tachiyomi.source.sourcePreferences
 import kotlinx.serialization.json.JsonObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlin.collections.toMap
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -83,13 +90,13 @@ class MangaSourceMethods(sourceID: String) : AniyomiSourceMethods {
         val pages = source.getPageList(chapter)
         val httpSource = source as? HttpSource
         if (httpSource != null && pages.any { it.imageUrl.isNullOrBlank() }) {
-            return kotlinx.coroutines.coroutineScope {
-                val semaphore = kotlinx.coroutines.sync.Semaphore(5)
+            return coroutineScope {
+                val semaphore = Semaphore(5)
                 pages.mapIndexed { index, page ->
-                    kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+                    async(Dispatchers.IO) {
                         semaphore.withPermit {
                             val imgUrl = if (page.imageUrl.isNullOrBlank()) {
-                                kotlin.runCatching { httpSource.getImageUrl(page) }.getOrNull()
+                                runCatching { httpSource.getImageUrl(page) }.getOrNull()
                                     ?: page.imageUrl
                             } else {
                                 page.imageUrl
@@ -101,6 +108,25 @@ class MangaSourceMethods(sourceID: String) : AniyomiSourceMethods {
             }
         }
         return pages
+    }
+
+    override fun getPageRequestInfo(page: Page): Pair<String, Map<String, String>>? {
+        val httpSource = source as? HttpSource ?: return null
+        try {
+            val req = httpSource.buildImageRequest(page)
+            return req.url.toString() to req.headers.toMap()
+        } catch (_: Throwable) {
+        }
+        val finalUrl = page.imageUrl?.takeIf { it.isNotBlank() } ?: page.url
+        val headers = httpSource.headers.toMap().toMutableMap()
+        if (httpSource.baseUrl.isNotBlank()) {
+            headers.putIfAbsent(
+                "Referer",
+                if (httpSource.baseUrl.endsWith("/")) httpSource.baseUrl else "${httpSource.baseUrl}/"
+            )
+            headers.putIfAbsent("Origin", httpSource.baseUrl.trimEnd('/'))
+        }
+        return finalUrl to headers
     }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {

@@ -12,9 +12,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import android.content.Context
 import com.aayush262.dartotsu_extension_bridge.logger.Logger
+import com.lagradost.cloudstream3.utils.AtomicMutableList
 
 object APIHolder {
-    val allProviders: MutableList<MainAPI> = synchronizedList(mutableListOf())
+    val allProviders: AtomicMutableList<MainAPI> = AtomicMutableList()
     val apis: MutableList<MainAPI> = synchronizedList(mutableListOf())
     
     val mapper: JsonMapper = JsonMapper.builder().addModule(kotlinModule())
@@ -116,15 +117,9 @@ object APIHolder {
 
 // Mapped in MainAPI.kt for binary compatibility
 
-abstract class UiText {
-    abstract fun asString(context: Context?): String
-    fun asStringNull(context: Context?): String? = asString(context)
-    class StringValue(val value: String): UiText() {
-        override fun asString(context: Context?) = value
-    }
-}
+typealias UiText = com.lagradost.cloudstream3.utils.UiText
 
-fun txt(s: String?): UiText = UiText.StringValue(s ?: "")
+fun txt(s: String?): UiText = com.lagradost.cloudstream3.utils.txt(s)
 
 enum class VideoWatchState {
     None,

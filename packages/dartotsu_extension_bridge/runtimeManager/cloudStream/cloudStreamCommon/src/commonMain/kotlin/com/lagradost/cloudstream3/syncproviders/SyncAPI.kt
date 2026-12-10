@@ -85,7 +85,7 @@ abstract class SyncAPI : AuthAPI() {
     )
 
     data class LibraryList(
-        val name: Any, // UiText in original, simplified here
+        val name: com.lagradost.cloudstream3.utils.UiText,
         val items: List<LibraryItem>
     )
 
@@ -117,4 +117,6 @@ open class SyncRepo(override val api: SyncAPI) : AuthRepo(api) {
         set(value) {
             api.requireLibraryRefresh = value
         }
+
+    open suspend fun library(): kotlin.Result<SyncAPI.LibraryMetadata?> = kotlin.Result.success(null)
 }

@@ -29,5 +29,6 @@ FOUNDATION_EXPORT void EmbeddedJvmUnload(NSString *jarPath,
 /// Lifecycle hints forwarded from the app: trims caches / lets the VM idle.
 FOUNDATION_EXPORT void EmbeddedJvmPause(EmbeddedJvmCompletion completion);
 FOUNDATION_EXPORT void EmbeddedJvmResume(EmbeddedJvmCompletion completion);
+FOUNDATION_EXPORT NSString *_Nullable EmbeddedJvmRuntimeResourcePath(void);
 
 NS_ASSUME_NONNULL_END

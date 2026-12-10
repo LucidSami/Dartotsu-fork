@@ -36,8 +36,8 @@
   - True `#000000` AMOLED dark surfaces paired with Saikou crimson & hot-pink accents (`#FF1744` / `#FF007F` / `#FF5DAE`), zero glass/blur compositing overhead, matching splash/icon branding, and multiple selectable Material 3 themes.
 - **Accurate Multi-Provider Discovery & Search (AniList, MAL & Simkl)**
   - Chronological **Previous Season**, **This Season**, and **Next Season** carousels, release calendar, interactive **Genres** & **Top Score** browsing, `SEARCH_MATCH`-ranked AniList search, seasonal/genre/format-filtered MAL search (with full fallback handling), and offline-first caching.
-- **Robust Modular Extension Ecosystem**
-  - Supports external **Aniyomi** (Anime & Manga), **CloudStream**, **Mangayomi** (Anime & Manga), and **LNReader** (Light Novels) extensions through the native runtime bridge, with built-in interactive Cloudflare WebView verification and cookie syncing.
+- **Robust Built-In Extension Runtime Across All Platforms**
+  - Custom-built **Aniyomi** (Anime & Manga) and **CloudStream** runtimes—along with **Mangayomi** (Anime & Manga), **LNReader** (Light Novels), and bundled **Java 21 JRE** on Desktop / **OpenJDK Zero** on iOS—ship built directly into Android, Linux, Windows, macOS, and iOS packages with zero external runtime downloads, paired with interactive Cloudflare WebView verification and cookie syncing.
 - **Dual Video Playback Engines & Dedicated Readers**
   - Choice of hardware-accelerated **ExoPlayer (Media3)** on Android or **MPV (`media_kit`)** across Android and Desktop, crisp subtitle rendering, locked `2×` long-press speed gesture, Rust-powered peer-to-peer torrent streaming, and dedicated Manga & Light Novel readers.
 - **True Multiplatform Releases**

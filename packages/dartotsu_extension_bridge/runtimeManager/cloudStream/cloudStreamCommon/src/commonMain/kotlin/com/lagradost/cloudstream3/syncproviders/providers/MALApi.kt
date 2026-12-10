@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.Score
 import com.lagradost.cloudstream3.ShowStatus
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.txt
 import com.lagradost.cloudstream3.syncproviders.AuthAPI
 import com.lagradost.cloudstream3.syncproviders.AuthData
 import com.lagradost.cloudstream3.syncproviders.AuthLoginPage
@@ -448,7 +449,7 @@ class MALApi : SyncAPI() {
         } ?: emptyMap()
 
         return SyncAPI.LibraryMetadata(
-            list.map { SyncAPI.LibraryList(it.key.toString(), it.value) },
+            list.map { SyncAPI.LibraryList(txt(it.key.toString()), it.value) },
             null
         )
     }

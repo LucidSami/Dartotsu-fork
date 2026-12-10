@@ -10,6 +10,8 @@ tmdb = "2.10.0"
 retrofit = "2.11.0"
 jackson = "2.13.1"
 ktor = "3.3.2"
+ksoup = "0.2.5"
+compose-runtime = "1.8.0"
 [libraries]
 injekt-core = { module = "uy.kohesive.injekt:injekt-core", version.ref = "injekt" }
 
@@ -38,6 +40,8 @@ retrofit-jackson = { module = "com.squareup.retrofit2:converter-jackson", versio
 # io.ktor.http.Url - without this on the classpath, loading such a plugin
 # throws NoClassDefFoundError.
 ktor-http = { module = "io.ktor:ktor-http", version.ref = "ktor" }
+ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-runtime" }
 
 [bundles]
 common = [
@@ -53,4 +57,6 @@ common = [
     "retrofit",
     "retrofit-jackson",
     "ktor-http",
+    "ksoup",
+    "compose-runtime",
 ]

@@ -91,10 +91,15 @@ class SettingsExtensionsScreenState extends BaseSettingsScreen {
                   .where((e) => e.supports(type))
                   .toList(),
               labelBuilder: (e) => e.name,
-              isEnabled: (e) => e.plugin == null || e.plugin!.installed.value,
+              isEnabled: (e) =>
+                  e.plugin == null ||
+                  e.plugin!.installed.value ||
+                  e.plugin!.isBuiltIn,
               trailingBuilder: (ext) {
                 final plugin = ext.plugin;
-                if (plugin == null) return const SizedBox();
+                if (plugin == null || plugin.isBuiltIn) {
+                  return const SizedBox();
+                }
                 final isInstalled = plugin.installed.value;
                 return IconButton(
                   icon: Icon(

@@ -583,7 +583,7 @@ class AniListApi : SyncAPI() {
 
     override suspend fun library(auth : AuthData?): LibraryMetadata? {
         val listData = getAniListAnimeListSmart(auth ?: return null)?.map { group ->
-            LibraryList(group.status ?: "", group.entries.map { it.toLibraryItem() })
+            LibraryList(txt(group.status ?: ""), group.entries.map { it.toLibraryItem() })
         } ?: emptyList()
 
         return LibraryMetadata(listData, null)

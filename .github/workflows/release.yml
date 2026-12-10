@@ -25,6 +25,68 @@ env:
 
 jobs:
   # ==========================================
+  # 0. BUILD CUSTOM RUNTIME BRIDGE PLUGINS (Desktop & iOS)
+  # ==========================================
+  build-runtime-plugins:
+    name: Build Runtime Bridge JARs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK (API 36)
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build Desktop & iOS Runtime Plugin JARs
+        working-directory: packages/dartotsu_extension_bridge/runtimeManager
+        run: |
+          chmod +x gradlew
+          ./gradlew :aniyomi:aniyomiDesktop:buildPlugin :cloudStream:cloudStreamDesktop:buildPlugin :libraries:commonDesktopLib:embeddedBridgeJar --no-daemon
+          ./gradlew :aniyomi:aniyomiDesktop:buildPlugin :cloudStream:cloudStreamDesktop:buildPlugin -PiosRuntime=true --no-daemon
+
+          mkdir -p ../../../runtime-artifacts/desktop ../../../runtime-artifacts/ios
+          cp builds/aniyomiDesktop/aniyomiDesktop-plugin.jar ../../../runtime-artifacts/desktop/
+          cp builds/cloudStreamDesktop/cloudStreamDesktop-plugin.jar ../../../runtime-artifacts/desktop/
+          cp builds/aniyomiDesktop/aniyomiDesktop-plugin-ios.jar ../../../runtime-artifacts/ios/aniyomiDesktop-plugin.jar
+          cp builds/cloudStreamDesktop/cloudStreamDesktop-plugin-ios.jar ../../../runtime-artifacts/ios/cloudStreamDesktop-plugin.jar
+          cp libraries/commonDesktopLib/build/libs/embedded-bridge.jar ../../../runtime-artifacts/ios/
+
+          for jar in \
+            ../../../runtime-artifacts/desktop/cloudStreamDesktop-plugin.jar \
+            ../../../runtime-artifacts/ios/cloudStreamDesktop-plugin.jar
+          do
+            if ! javap -cp "$jar" com.lagradost.cloudstream3.plugins.Plugin | grep -q '\$stable'; then
+              echo "Missing Compose \$stable field on Plugin in $jar" >&2
+              exit 1
+            fi
+          done
+          echo "Verified custom Desktop & iOS runtime JARs with Compose \$stable support"
+
+      - name: Upload Desktop Runtime Plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeebVerse-Desktop-Runtime-Plugins
+          path: runtime-artifacts/desktop/*.jar
+          if-no-files-found: error
+
+      - name: Upload iOS Runtime Plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeebVerse-iOS-Runtime-Plugins
+          path: runtime-artifacts/ios/*.jar
+          if-no-files-found: error
+
+  # ==========================================
   # 1. ANDROID BUILD (APK)
   # ==========================================
   build-android:
@@ -119,6 +181,7 @@ jobs:
   # ==========================================
   build-linux:
     name: Build Linux Desktop
+    needs: [build-runtime-plugins]
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -149,6 +212,12 @@ jobs:
           echo "SIMKL_SECRET=" > .env
           echo "hash=$(git rev-parse --short HEAD)" >> .env
 
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -168,6 +237,12 @@ jobs:
       - name: Build Linux Desktop Release
         run: flutter build linux --release
 
+      - name: Download Built-In Desktop Runtime Plugins
+        uses: actions/download-artifact@v4
+        with:
+          name: WeebVerse-Desktop-Runtime-Plugins
+          path: desktop-runtime-plugins
+
       - name: Package Linux Bundle
         run: |
           BUNDLE_DIR=""
@@ -179,7 +254,10 @@ jobs:
             echo "Could not locate Linux release bundle" >&2
             exit 1
           fi
-          bash scripts/package_linux_bundle.sh "$BUNDLE_DIR"
+          mkdir -p "$BUNDLE_DIR/data/runtime/plugins"
+          cp desktop-runtime-plugins/*.jar "$BUNDLE_DIR/data/runtime/plugins/"
+          bash scripts/create_bundled_jre.sh "$BUNDLE_DIR/data/runtime/jre-21"
+          REQUIRE_BUNDLED_RUNTIME=1 bash scripts/package_linux_bundle.sh "$BUNDLE_DIR"
           restore_wpe() {
             if [ -d "/usr/lib/wpe-webkit-2.0.host-hidden" ] && [ ! -e "/usr/lib/wpe-webkit-2.0" ]; then
               mv /usr/lib/wpe-webkit-2.0.host-hidden /usr/lib/wpe-webkit-2.0
@@ -211,6 +289,7 @@ jobs:
   # ==========================================
   build-windows:
     name: Build Windows Desktop
+    needs: [build-runtime-plugins]
     runs-on: windows-latest
     steps:
       - name: Enable Git longpaths
@@ -230,6 +309,18 @@ jobs:
         run: |
           New-Item -ItemType File -Name ".env" -Force
           Set-Content -Path ".env" -Value "SIMKL_SECRET=`nhash=$(git rev-parse --short HEAD)"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -255,6 +346,12 @@ jobs:
       - name: Build Windows Desktop Release
         run: flutter build windows --release
 
+      - name: Download Built-In Desktop Runtime Plugins
+        uses: actions/download-artifact@v4
+        with:
+          name: WeebVerse-Desktop-Runtime-Plugins
+          path: desktop-runtime-plugins
+
       - name: Package Windows Bundle (ZIP)
         shell: pwsh
         run: |
@@ -271,6 +368,18 @@ jobs:
           }
           if ($releaseDir) {
               Write-Host "Packaging Windows release from: $releaseDir"
+              $runtimeDir = Join-Path $releaseDir "data\runtime"
+              $pluginsDir = Join-Path $runtimeDir "plugins"
+              $jreDir = Join-Path $runtimeDir "jre-21"
+              New-Item -ItemType Directory -Path $pluginsDir -Force | Out-Null
+              Copy-Item "desktop-runtime-plugins\*.jar" $pluginsDir -Force
+              if (Test-Path $jreDir) { Remove-Item $jreDir -Recurse -Force }
+              $jlinkExe = Join-Path $env:JAVA_HOME "bin\jlink.exe"
+              $modules = "java.base,java.compiler,java.datatransfer,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss,java.security.sasl,java.sql,java.transaction.xa,java.xml,jdk.charsets,jdk.crypto.cryptoki,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.management,jdk.naming.dns,jdk.unsupported,jdk.zipfs"
+              & $jlinkExe --add-modules $modules --strip-debug --no-man-pages --no-header-files --compress=zip-6 --output $jreDir
+              if ($LASTEXITCODE -ne 0) { throw "jlink failed with exit code $LASTEXITCODE" }
+              & (Join-Path $jreDir "bin\java.exe") -version
+              if ($LASTEXITCODE -ne 0) { throw "Bundled Windows JRE 21 check failed" }
               $redistCandidates = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
               foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
                   $dest = Join-Path $releaseDir $dll
@@ -289,7 +398,7 @@ jobs:
                       }
                   }
               }
-              foreach ($req in @("weebverse.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets")) {
+              foreach ($req in @("weebverse.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets", "data\runtime\plugins\aniyomiDesktop-plugin.jar", "data\runtime\plugins\cloudStreamDesktop-plugin.jar", "data\runtime\jre-21\bin\java.exe")) {
                   $reqPath = Join-Path $releaseDir $req
                   if (-not (Test-Path $reqPath)) {
                       Write-Error "Missing required Windows bundle file: $reqPath"
@@ -314,6 +423,7 @@ jobs:
   # ==========================================
   build-ios:
     name: Build iOS Bundle
+    needs: [build-runtime-plugins]
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -350,8 +460,20 @@ jobs:
           flutter precache --ios
           flutter pub get
 
+      - name: Download & Stage Built-In iOS Runtime JARs
+        uses: actions/download-artifact@v4
+        with:
+          name: WeebVerse-iOS-Runtime-Plugins
+          path: packages/dartotsu_extension_bridge/ios/dartotsu_extension_bridge/Sources/dartotsu_extension_bridge/Runtime/staged-jars
+
       - name: Prepare iOS Native Bridge, TorrServer, QuickJS & MPV Runtimes
         run: |
+          IOS_RUNTIME_DIR="packages/dartotsu_extension_bridge/ios/dartotsu_extension_bridge/Sources/dartotsu_extension_bridge/Runtime"
+          mkdir -p "$IOS_RUNTIME_DIR/plugins"
+          cp "$IOS_RUNTIME_DIR/staged-jars/embedded-bridge.jar" "$IOS_RUNTIME_DIR/embedded-bridge.jar"
+          cp "$IOS_RUNTIME_DIR/staged-jars/aniyomiDesktop-plugin.jar" "$IOS_RUNTIME_DIR/plugins/aniyomiDesktop-plugin.jar"
+          cp "$IOS_RUNTIME_DIR/staged-jars/cloudStreamDesktop-plugin.jar" "$IOS_RUNTIME_DIR/plugins/cloudStreamDesktop-plugin.jar"
+          rm -rf "$IOS_RUNTIME_DIR/staged-jars"
           sh packages/dartotsu_extension_bridge/ios/PrepareEmbeddedRuntime.sh
           sh packages/dartotsu_extension_bridge/ios/PrepareTorrServerRuntime.sh
           QJS_DIR="ios/.symlinks/plugins/flutter_qjs"
@@ -393,6 +515,20 @@ jobs:
               exit 1
             fi
           done
+          IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/Frameworks/dartotsu_extension_bridge.framework/dartotsu_extension_bridge_runtime.bundle"
+          if [ ! -d "$IOS_BUNDLE_RT" ]; then
+            IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/dartotsu_extension_bridge_runtime.bundle"
+          fi
+          for rt_jar in \
+            "$IOS_BUNDLE_RT/embedded-bridge.jar" \
+            "$IOS_BUNDLE_RT/plugins/aniyomiDesktop-plugin.jar" \
+            "$IOS_BUNDLE_RT/plugins/cloudStreamDesktop-plugin.jar"
+          do
+            if [ ! -e "$rt_jar" ]; then
+              echo "Missing built-in iOS runtime JAR: $rt_jar" >&2
+              exit 1
+            fi
+          done
           mkdir -p dist-ios/Payload
           ditto build/ios/iphoneos/Runner.app dist-ios/Payload/Runner.app
           cd dist-ios
@@ -411,6 +547,7 @@ jobs:
   # ==========================================
   build-macos:
     name: Build macOS Desktop
+    needs: [build-runtime-plugins]
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -423,6 +560,12 @@ jobs:
           touch .env
           echo "SIMKL_SECRET=" > .env
           echo "hash=$(git rev-parse --short HEAD)" >> .env
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
 
       - name: Set up Rust & macOS targets
         uses: dtolnay/rust-toolchain@stable
@@ -467,6 +610,12 @@ jobs:
       - name: Build macOS Release
         run: flutter build macos --release
 
+      - name: Download Built-In macOS Runtime Plugins
+        uses: actions/download-artifact@v4
+        with:
+          name: WeebVerse-Desktop-Runtime-Plugins
+          path: macos-runtime-plugins
+
       - name: Package macOS Universal Bundle
         run: |
           APP_PATH="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)"
@@ -484,6 +633,19 @@ jobs:
           do
             if [ ! -e "$req" ]; then
               echo "Missing required macOS framework: $req" >&2
+              exit 1
+            fi
+          done
+          mkdir -p "$APP_PATH/Contents/Resources/runtime/plugins"
+          cp macos-runtime-plugins/*.jar "$APP_PATH/Contents/Resources/runtime/plugins/"
+          bash scripts/create_bundled_jre.sh "$APP_PATH/Contents/Resources/runtime/jre-21"
+          for req_rt in \
+            "$APP_PATH/Contents/Resources/runtime/plugins/aniyomiDesktop-plugin.jar" \
+            "$APP_PATH/Contents/Resources/runtime/plugins/cloudStreamDesktop-plugin.jar" \
+            "$APP_PATH/Contents/Resources/runtime/jre-21/bin/java"
+          do
+            if [ ! -e "$req_rt" ]; then
+              echo "Missing built-in macOS runtime artifact: $req_rt" >&2
               exit 1
             fi
           done
@@ -523,9 +685,17 @@ jobs:
       - name: Flatten artifact folder structure
         run: |
           mkdir -p dist
-          if [ -d "release-artifacts" ]; then
-            find release-artifacts -type f -exec cp {} dist/ \;
-          fi
+          for folder in \
+            release-artifacts/WeebVerse-Android-APKs \
+            release-artifacts/WeebVerse-Linux-x64 \
+            release-artifacts/WeebVerse-Windows-x64 \
+            release-artifacts/WeebVerse-iOS-unsigned \
+            release-artifacts/WeebVerse-macOS-universal
+          do
+            if [ -d "$folder" ]; then
+              find "$folder" -type f -exec cp {} dist/ \;
+            fi
+          done
           ls -lh dist/
 
       - name: Validate Release Artifacts

@@ -9,6 +9,7 @@ import 'package:isar_community/isar.dart';
 import 'AddonManager.dart';
 import 'AnymeXBridge.dart';
 import 'ExtensionManager.dart';
+import 'Runtime/BundledRuntimeLocator.dart';
 import 'Settings/KvStore.dart';
 
 class DartotsuExtensionBridge {
@@ -48,6 +49,7 @@ class DartotsuExtensionBridge {
       onLog: onLog,
     );
 
+    await BundledRuntimeLocator.init();
     await AnymeXRuntimeBridge.checkAndInitialize();
     Get.put(ExtensionManager());
     Get.put(AddonManager());

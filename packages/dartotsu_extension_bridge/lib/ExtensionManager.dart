@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'Extensions/Extensions.dart';
 import 'Extensions/SourceMethods.dart';
 import 'Models/Source.dart';
+import 'Runtime/BundledRuntimeLocator.dart';
 import 'Services/Aniyomi/AniyomiAndroid/AniyomiExtensions.dart';
 import 'Services/Aniyomi/AniyomiDesktop/AniyomiDesktopExtensions.dart';
 import 'Services/CloudStream/CloudStreamAndroid/CloudStreamExtensions.dart';
@@ -95,9 +96,15 @@ class ExtensionManager extends GetxController {
       return saved;
     }
 
+    final hasBundledAniyomi =
+        BundledRuntimeLocator.hasBundledPlugin('aniyomiDesktop-plugin.jar');
     final preferredId = switch (type) {
-      ItemType.anime => Platform.isAndroid ? 'aniyomi' : 'mangayomi',
-      ItemType.manga => Platform.isAndroid ? 'aniyomi' : 'mangayomi',
+      ItemType.anime => Platform.isAndroid
+          ? 'aniyomi'
+          : (hasBundledAniyomi ? 'aniyomi_desktop' : 'mangayomi'),
+      ItemType.manga => Platform.isAndroid
+          ? 'aniyomi'
+          : (hasBundledAniyomi ? 'aniyomi_desktop' : 'mangayomi'),
       ItemType.novel => 'lnreader',
     };
 
