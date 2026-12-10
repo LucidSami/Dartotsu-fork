@@ -109,12 +109,57 @@ class CloudflareHelper {
     return origins.toList();
   }
 
+  static bool isChallengeTitle(String? title) {
+    if (title == null) return true;
+    final lower = title.trim().toLowerCase();
+    if (lower.isEmpty) return true;
+    return lower.contains('just a moment') ||
+        lower.contains('attention required') ||
+        lower.contains('security verification') ||
+        lower.contains('verifying') ||
+        lower.contains('ddos-guard') ||
+        lower.contains('cloudflare');
+  }
+
+  static bool hasFreshClearanceCookie(
+    Iterable<MapEntry<String, String>> cookies, {
+    String? initialClearance,
+  }) {
+    for (final entry in cookies) {
+      if (entry.key == 'cf_clearance') {
+        final val = entry.value.trim();
+        if (val.isNotEmpty &&
+            (initialClearance == null ||
+                initialClearance.isEmpty ||
+                val != initialClearance)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static bool shouldAutoCompleteVerification({
+    required bool pageFinished,
+    required String? title,
+    required bool hasFreshClearance,
+  }) {
+    return pageFinished && hasFreshClearance && !isChallengeTitle(title);
+  }
+
   static Future<void> syncWebViewSession(
     String url,
     InAppWebViewController? controller,
   ) async {
     final origins = _originsForUrl(url);
     final cookieMap = <String, String>{};
+    final webCookieMgr = webview.CookieManager.instance();
+
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        await (webCookieMgr as dynamic).flush();
+      }
+    } catch (_) {}
 
     if (Get.isRegistered<NetworkManager>()) {
       final cookieManager = Get.find<NetworkManager>().cookieManager;
@@ -135,10 +180,17 @@ class CloudflareHelper {
           if (rawDocCookie is String && rawDocCookie.trim().isNotEmpty) {
             final uri = Uri.tryParse(url);
             if (uri != null && uri.host.isNotEmpty) {
+              final existingNames = cookieManager
+                  .getCookiesForDomain(uri.host)
+                  .map((c) => c.name)
+                  .toSet();
               final parsed = <StoredCookie>[];
               for (final part in rawDocCookie.split(';')) {
                 final cookie = cookieManager.parseSingleCookie(part.trim(), uri);
-                if (cookie != null) parsed.add(cookie);
+                if (cookie != null && !existingNames.contains(cookie.name)) {
+                  parsed.add(cookie);
+                  existingNames.add(cookie.name);
+                }
               }
               if (parsed.isNotEmpty) {
                 cookieManager.setCookies(parsed);
@@ -157,10 +209,6 @@ class CloudflareHelper {
     }
 
     try {
-      final webCookieMgr = webview.CookieManager.instance();
-      try {
-        await (webCookieMgr as dynamic).flush();
-      } catch (_) {}
       for (final origin in origins) {
         final cookies = await webCookieMgr.getCookies(
           url: webview.WebUri(origin),
@@ -193,6 +241,9 @@ class CloudflareHelper {
       if (Get.isRegistered<NetworkManager>()) {
         Get.find<NetworkManager>().updateUserAgent(ua);
       }
+      try {
+        await AnymeXRuntimeBridge.setUserAgent('', ua);
+      } catch (_) {}
       for (final origin in origins) {
         try {
           await AnymeXRuntimeBridge.setUserAgent(origin, ua);
@@ -205,7 +256,13 @@ class CloudflareHelper {
           cookieMap.entries.map((e) => '${e.key}=${e.value}').join('; ');
       for (final origin in origins) {
         try {
-          await AnymeXRuntimeBridge.setCookies(origin, cookieHeader);
+          final host = Uri.tryParse(origin)?.host ?? '';
+          if (host.isNotEmpty) {
+            AnymeXRuntimeBridge.cookiesMap[host] = cookieHeader;
+          }
+          if (!Platform.isAndroid) {
+            await AnymeXRuntimeBridge.setCookies(origin, cookieHeader);
+          }
         } catch (_) {}
       }
     }

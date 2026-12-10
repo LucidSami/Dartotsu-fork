@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart'
+    hide CookieManager;
+import 'package:flutter_inappwebview/flutter_inappwebview.dart' as webview;
 import 'package:get/get.dart';
 
 import '../../Functions/Extensions/ContextExtensions.dart';
 import '../../Functions/Function.dart';
 import '../../NetworkManager/CookieManager.dart';
 import '../../NetworkManager/NetworkManager.dart';
+import '../Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
 
 class WebView extends StatefulWidget {
@@ -57,6 +60,11 @@ class _WebViewState extends State<WebView> {
     _cookieSyncTimer?.cancel();
 
     _cookieSyncTimer = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        if (Platform.isAndroid || Platform.isIOS) {
+          await (webview.CookieManager.instance() as dynamic).flush();
+        }
+      } catch (_) {}
       await cookieManager.readCookiesFromWebView(url, _controller);
 
       // Sync cookies & User-Agent to AnymeXBridge
@@ -65,9 +73,14 @@ class _WebViewState extends State<WebView> {
       if (cookies.isNotEmpty) {
         final cookieHeader =
             cookies.map((c) => "${c.name}=${c.value}").join("; ");
-        try {
-          await AnymeXBridge.setCookies(url.toString(), cookieHeader);
-        } catch (_) {}
+        if (domain.isNotEmpty) {
+          AnymeXBridge.cookiesMap[domain] = cookieHeader;
+        }
+        if (!Platform.isAndroid) {
+          try {
+            await AnymeXBridge.setCookies(url.toString(), cookieHeader);
+          } catch (_) {}
+        }
       }
       try {
         final evaluatedUa = await _controller?.evaluateJavascript(
@@ -81,15 +94,10 @@ class _WebViewState extends State<WebView> {
       } catch (_) {}
 
       // Detect Cloudflare bypass and auto-close
-      if (!_cloudflareResolved && cookies.any((c) => c.name == 'cf_clearance')) {
-        final title = _title.value.toLowerCase();
-        final isChallengeTitle = title.contains('just a moment') ||
-            title.contains('attention required') ||
-            title.contains('security verification') ||
-            title.contains('verifying') ||
-            title.contains('cloudflare');
-
-        if (!isChallengeTitle && mounted) {
+      if (!_cloudflareResolved &&
+          cookies.any((c) => c.name == 'cf_clearance') &&
+          !CloudflareHelper.isChallengeTitle(_title.value)) {
+        if (mounted) {
           _cloudflareResolved = true;
           snackString("Cloudflare verification completed!");
           Future.delayed(const Duration(milliseconds: 600), () {

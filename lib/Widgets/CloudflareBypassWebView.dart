@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart'
     hide CookieManager;
@@ -28,16 +29,14 @@ class CloudflareBypassWebView extends StatefulWidget {
 
 class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
   InAppWebViewController? _controller;
-  Timer? _checkTimer;
+  Timer? _settleTimer;
   double _progress = 0.0;
   bool _prepared = false;
-  bool _initialLoadComplete = false;
-  bool _challengeSeen = false;
+  bool _isLoading = true;
   bool _resolved = false;
   bool _syncing = false;
   String? _initialClearance;
-  String? _cleanUserAgent;
-  String _statusText = 'Complete the security verification below...';
+  String _statusText = 'Complete the security check above, then tap "Sync & Retry" once the site loads.';
   late String _currentUrl;
 
   @override
@@ -45,65 +44,40 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
     super.initState();
     _currentUrl = widget.url;
     _prepareSession();
-    _checkTimer = Timer.periodic(
-      const Duration(milliseconds: 1200),
-      (_) => _probeResolution(),
-    );
+  }
+
+  Set<String> _originsForUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return {url};
+    final origins = <String>{
+      '${uri.scheme}://${uri.host}',
+      if (uri.host.startsWith('www.'))
+        '${uri.scheme}://${uri.host.substring(4)}',
+    };
+    final parts = uri.host.split('.');
+    if (parts.length > 2) {
+      final parent = parts.sublist(1).join('.');
+      if (parent.contains('.')) {
+        origins.add('${uri.scheme}://$parent');
+      }
+    }
+    return origins;
   }
 
   Future<void> _prepareSession() async {
     try {
-      final uri = Uri.tryParse(widget.url);
-      if (uri != null && uri.host.isNotEmpty) {
-        final origins = <String>{
-          '${uri.scheme}://${uri.host}',
-          if (uri.host.startsWith('www.'))
-            '${uri.scheme}://${uri.host.substring(4)}',
-        };
-        final parts = uri.host.split('.');
-        if (parts.length > 2) {
-          final parent = parts.sublist(1).join('.');
-          if (parent.contains('.')) {
-            origins.add('${uri.scheme}://$parent');
-          }
-        }
-        final webCookieMgr = webview.CookieManager.instance();
-        for (final origin in origins) {
-          try {
-            final cookies = await webCookieMgr.getCookies(
-              url: webview.WebUri(origin),
-            );
-            for (final c in cookies) {
-              if (c.name == 'cf_clearance' &&
-                  (_initialClearance == null || _initialClearance!.isEmpty)) {
-                _initialClearance = c.value?.toString();
-              }
-            }
-          } catch (_) {}
-          try {
-            await webCookieMgr.deleteCookie(
-              url: webview.WebUri(origin),
-              name: 'cf_clearance',
-            );
-          } catch (_) {}
-        }
-        if (Get.isRegistered<NetworkManager>()) {
-          Get.find<NetworkManager>().cookieManager.deleteCookie(
-            uri.host,
-            'cf_clearance',
-          );
-        }
-      }
-      if (Platform.isAndroid || Platform.isIOS) {
+      final origins = _originsForUrl(widget.url);
+      final webCookieMgr = webview.CookieManager.instance();
+      for (final origin in origins) {
         try {
-          var ua = await InAppWebViewController.getDefaultUserAgent();
-          if (Platform.isAndroid) {
-            ua = ua
-                .replaceAll('; wv)', ')')
-                .replaceAll(RegExp(r' Version/[\d.]+ '), ' ');
-          }
-          if (ua.trim().isNotEmpty) {
-            _cleanUserAgent = ua.trim();
+          final cookies = await webCookieMgr.getCookies(
+            url: webview.WebUri(origin),
+          );
+          for (final c in cookies) {
+            if (c.name == 'cf_clearance' &&
+                (_initialClearance == null || _initialClearance!.isEmpty)) {
+              _initialClearance = c.value?.toString();
+            }
           }
         } catch (_) {}
       }
@@ -115,87 +89,95 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
 
   @override
   void dispose() {
-    _checkTimer?.cancel();
+    _settleTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _probeResolution({bool forceConfirm = false}) async {
+  Future<void> _clearCookiesAndReload() async {
+    _settleTimer?.cancel();
+    try {
+      final targetUrl = _currentUrl;
+      final origins = _originsForUrl(targetUrl);
+      final webCookieMgr = webview.CookieManager.instance();
+      for (final origin in origins) {
+        try {
+          await webCookieMgr.deleteCookies(url: webview.WebUri(origin));
+        } catch (_) {}
+        try {
+          final host = Uri.tryParse(origin)?.host ?? '';
+          if (host.isNotEmpty) {
+            AnymeXRuntimeBridge.cookiesMap.remove(host);
+          }
+        } catch (_) {}
+      }
+      final uri = Uri.tryParse(targetUrl);
+      if (uri != null && uri.host.isNotEmpty && Get.isRegistered<NetworkManager>()) {
+        await Get.find<NetworkManager>().cookieManager.deleteCookiesForDomain(uri.host);
+      }
+      _initialClearance = null;
+      if (mounted) {
+        setState(() {
+          _statusText = 'Site cookies cleared. Complete the verification check above.';
+        });
+      }
+      await _controller?.reload();
+    } catch (_) {}
+  }
+
+  Future<void> _evaluatePageState(String loadedUrl) async {
     if (!mounted || _resolved || _syncing) return;
     final controller = _controller;
-    if (controller == null && !forceConfirm) return;
+    if (controller == null) return;
 
     try {
-      final current = (await controller?.getUrl())?.toString() ?? _currentUrl;
-      _currentUrl = current;
+      final title = await controller.getTitle();
+      if (!mounted || _resolved || _syncing || _isLoading) return;
 
-      var isChallengeDom = false;
-      var hasReadyBody = false;
-
-      if (controller != null) {
-        final rawTitle = (await controller.getTitle())?.toLowerCase() ?? '';
-        final domState = await controller.evaluateJavascript(
-          source: '''
-            (function() {
-              try {
-                var t = (document.title || '').toLowerCase();
-                var text = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
-                var hasChallenge = !!(
-                  document.querySelector('#challenge-running, #cf-challenge-running, #challenge-stage, #challenge-form, .challenge-form, #challenge-platform, #turnstile-wrapper, iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"], iframe[src*="cloudflare"]') ||
-                  t.indexOf('just a moment') !== -1 ||
-                  t.indexOf('attention required') !== -1 ||
-                  t.indexOf('security verification') !== -1 ||
-                  text.indexOf('checking your browser') !== -1 ||
-                  text.indexOf('verify you are human') !== -1
-                );
-                var len = (document.body && document.body.innerHTML) ? document.body.innerHTML.length : 0;
-                return JSON.stringify({ challenge: hasChallenge, len: len });
-              } catch (e) {
-                return JSON.stringify({ challenge: false, len: 0 });
-              }
-            })();
-          ''',
-        );
-        isChallengeDom = rawTitle.contains('just a moment') ||
-            rawTitle.contains('attention required') ||
-            rawTitle.contains('security verification') ||
-            (domState is String && domState.contains('"challenge":true'));
-        if (domState is String && !domState.contains('"len":0')) {
-          hasReadyBody = true;
-        }
-        if (isChallengeDom) {
-          _challengeSeen = true;
-        }
+      final webCookieMgr = webview.CookieManager.instance();
+      final cookieEntries = <MapEntry<String, String>>[];
+      final targets = <String>{loadedUrl, ..._originsForUrl(loadedUrl)};
+      for (final target in targets) {
+        try {
+          final cookies = await webCookieMgr.getCookies(
+            url: webview.WebUri(target),
+            webViewController: controller,
+          );
+          for (final c in cookies) {
+            cookieEntries.add(MapEntry(c.name, c.value?.toString() ?? ''));
+          }
+        } catch (_) {}
       }
 
-      var hasFreshClearance = false;
-      try {
-        final cookies = await webview.CookieManager.instance().getCookies(
-          url: webview.WebUri(current),
-          webViewController: controller,
-        );
-        for (final c in cookies) {
-          if (c.name == 'cf_clearance') {
-            final val = c.value?.toString() ?? '';
-            if (val.isNotEmpty &&
-                (_initialClearance == null || val != _initialClearance)) {
-              hasFreshClearance = true;
-            }
-            break;
-          }
+      if (CloudflareHelper.isChallengeTitle(title)) {
+        _settleTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _statusText =
+                'Complete the security check above. Tap "Sync & Retry" once the site loads.';
+          });
         }
-      } catch (_) {}
+        return;
+      }
 
-      final challengeCleared = _challengeSeen && !isChallengeDom && hasReadyBody;
-      final autoVerified = _initialLoadComplete &&
-          !isChallengeDom &&
-          (hasFreshClearance || challengeCleared);
+      final hasFreshClearance = CloudflareHelper.hasFreshClearanceCookie(
+        cookieEntries,
+        initialClearance: _initialClearance,
+      );
 
-      if (forceConfirm || autoVerified) {
-        await _completeBypass(current);
-      } else if (mounted && isChallengeDom) {
-        setState(() {
-          _statusText =
-              'Solve the Cloudflare check above or wait a moment for auto-verification.';
+      if (CloudflareHelper.shouldAutoCompleteVerification(
+        pageFinished: !_isLoading,
+        title: title,
+        hasFreshClearance: hasFreshClearance,
+      )) {
+        _settleTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _statusText = 'Verification detected! Finalizing session...';
+          });
+        }
+        _settleTimer = Timer(const Duration(milliseconds: 1200), () {
+          if (!mounted || _resolved || _syncing || _isLoading) return;
+          _completeBypass(_currentUrl);
         });
       }
     } catch (_) {}
@@ -203,23 +185,29 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
 
   Future<void> _completeBypass(String url) async {
     if (_resolved || _syncing) return;
+    _settleTimer?.cancel();
     _syncing = true;
     if (mounted) {
       setState(() {
-        _statusText = 'Verification detected! Syncing session...';
+        _statusText = 'Syncing verification session...';
       });
     }
 
     try {
       await CloudflareHelper.syncWebViewSession(url, _controller);
       _resolved = true;
-      _checkTimer?.cancel();
       snackString('Cloudflare verification synced');
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
       }
     } finally {
-      _syncing = false;
+      if (mounted) {
+        setState(() {
+          _syncing = false;
+        });
+      } else {
+        _syncing = false;
+      }
     }
   }
 
@@ -250,8 +238,13 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Clear site cookies & reload',
+            onPressed: _syncing ? null : _clearCookiesAndReload,
+            icon: const Icon(Icons.delete_sweep_outlined),
+          ),
+          IconButton(
             tooltip: 'Reload',
-            onPressed: () => _controller?.reload(),
+            onPressed: _syncing ? null : () => _controller?.reload(),
             icon: const Icon(Icons.refresh_rounded),
           ),
           Padding(
@@ -259,7 +252,7 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
             child: FilledButton.tonalIcon(
               onPressed: _syncing
                   ? null
-                  : () => _probeResolution(forceConfirm: true),
+                  : () => _completeBypass(_currentUrl),
               icon: _syncing
                   ? const SizedBox(
                       width: 14,
@@ -310,12 +303,14 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
                     initialSettings: InAppWebViewSettings(
                       javaScriptEnabled: true,
                       domStorageEnabled: true,
+                      databaseEnabled: true,
                       thirdPartyCookiesEnabled: true,
                       cacheEnabled: true,
                       mediaPlaybackRequiresUserGesture: false,
-                      useShouldOverrideUrlLoading: true,
-                      userAgent: Platform.isAndroid
-                          ? _cleanUserAgent
+                      supportMultipleWindows: false,
+                      useShouldOverrideUrlLoading: false,
+                      userAgent: (Platform.isAndroid || Platform.isIOS)
+                          ? null
                           : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
                               'AppleWebKit/537.36 (KHTML, like Gecko) '
                               'Chrome/124.0.0.0 Safari/537.36',
@@ -328,15 +323,19 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
                         setState(() => _progress = progress / 100.0);
                       }
                     },
-                    onLoadStop: (_, url) async {
+                    onLoadStart: (_, url) {
+                      _settleTimer?.cancel();
+                      _isLoading = true;
                       if (url != null) {
                         _currentUrl = url.toString();
                       }
-                      _initialLoadComplete = true;
-                      await _probeResolution();
                     },
-                    shouldOverrideUrlLoading: (_, _) async {
-                      return NavigationActionPolicy.ALLOW;
+                    onLoadStop: (_, url) async {
+                      _isLoading = false;
+                      if (url != null) {
+                        _currentUrl = url.toString();
+                      }
+                      await _evaluatePageState(_currentUrl);
                     },
                   ),
           ),

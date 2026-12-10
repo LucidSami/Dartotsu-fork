@@ -581,25 +581,15 @@ class DartotsuExtensionBridgePlugin : FlutterPlugin, ActivityAware {
                     val parsedUri = android.net.Uri.parse(url)
                     val host = parsedUri.host
                     val scheme = parsedUri.scheme?.takeIf { it.isNotBlank() } ?: "https"
-                    val targets = linkedSetOf(url)
-                    if (!host.isNullOrBlank()) {
-                        targets.add("$scheme://$host")
-                        if (host.startsWith("www.")) {
-                            targets.add("$scheme://${host.removePrefix("www.")}")
-                        }
-                        val parts = host.split(".")
-                        if (parts.size > 2) {
-                            val parentDomain = parts.drop(1).joinToString(".")
-                            if (parentDomain.contains(".")) {
-                                targets.add("$scheme://$parentDomain")
-                            }
-                        }
-                    }
+                    val targetOrigin = if (!host.isNullOrBlank()) "$scheme://$host" else url
                     val rawCookies = cookieString.split(";").map { it.trim() }.filter { it.isNotEmpty() }
                     for (cookie in rawCookies) {
-                        for (target in targets) {
-                            mgr.setCookie(target, cookie)
+                        val normalizedCookie = if (cookie.contains("path=", ignoreCase = true)) {
+                            cookie
+                        } else {
+                            "$cookie; Path=/"
                         }
+                        mgr.setCookie(targetOrigin, normalizedCookie)
                     }
                     mgr.flush()
                     result.success(null)
