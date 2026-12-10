@@ -81,7 +81,7 @@ class MalMutations extends Mutations {
 
         ApiCacheManager.instance.invalidate('mal_home_page');
         if (isAnime) {
-          ApiCacheManager.instance.invalidate('mal_anime_page');
+          ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
         } else {
           ApiCacheManager.instance.invalidate('mal_manga_page');
         }
@@ -175,7 +175,7 @@ class MalMutations extends Mutations {
         media.userStatus = body["status"];
         ApiCacheManager.instance.invalidate('mal_home_page');
         if (isAnime) {
-          ApiCacheManager.instance.invalidate('mal_anime_page');
+          ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
         } else {
           ApiCacheManager.instance.invalidate('mal_manga_page');
         }
@@ -223,7 +223,7 @@ class MalMutations extends Mutations {
 
         ApiCacheManager.instance.invalidate('mal_home_page');
         if (isAnime) {
-          ApiCacheManager.instance.invalidate('mal_anime_page');
+          ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
         } else {
           ApiCacheManager.instance.invalidate('mal_manga_page');
         }

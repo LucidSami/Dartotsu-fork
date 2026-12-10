@@ -18,7 +18,11 @@ extension on MalQueries {
   }
 
   Future<Map<String, List<Media>>> _getAnimeList({bool force = false}) async {
-    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('mal_anime_page');
+    final cacheKey = MalQueries.animePageCacheKey;
+    if (force) {
+      ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
+    }
+    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(cacheKey);
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {
       try {
@@ -36,7 +40,7 @@ extension on MalQueries {
       final popularUrl =
           '${MalStrings.endPoint}anime/ranking?offset=0&ranking_type=bypopularity&limit=50&$field';
       final trendingUrl =
-          '${MalStrings.endPoint}anime/season/$year/$season?limit=15&offset=1&sort=anime_num_list_users&$field';
+          '${MalStrings.endPoint}anime/season/$year/$season?limit=15&offset=0&sort=anime_num_list_users&$field';
 
       final animeLayout = Map<dynamic, dynamic>.from(loadData(PrefName.malAnimeLayout));
       final Map<String, String> optionalQueries = {
@@ -98,7 +102,7 @@ extension on MalQueries {
       if (hasValidData) {
         try {
           ApiCacheManager.instance.set(
-            'mal_anime_page',
+            cacheKey,
             MediaMapWrapper(mediaMap: list).toJson(),
             ttl: const Duration(minutes: 15),
           );
@@ -222,7 +226,7 @@ extension on MalQueries {
   Future<List<Media>> _getTrending({String? year, String? season}) async {
     // season is also used to gets manga type
     var anime =
-        '${MalStrings.endPoint}anime/season/$year/$season?limit=15&offset=1&sort=anime_num_list_users&$field';
+        '${MalStrings.endPoint}anime/season/$year/$season?limit=15&offset=0&sort=anime_num_list_users&$field';
     var manga =
         '${MalStrings.endPoint}manga/ranking?offset=0&ranking_type=$season&limit=15&$field';
     final res = await executeQuery<MediaResponse>(year != null ? anime : manga);

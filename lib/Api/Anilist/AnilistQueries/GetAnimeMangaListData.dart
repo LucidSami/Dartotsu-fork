@@ -2,10 +2,11 @@ part of '../AnilistQueries.dart';
 
 extension on AnilistQueries {
   Future<Map<String, List<Media>>> _getAnimeList({bool force = false}) async {
+    final cacheKey = AnilistQueries.animePageCacheKey;
     if (force) {
-      ApiCacheManager.instance.invalidate('anilist_anime_page');
+      ApiCacheManager.instance.invalidatePrefix('anilist_anime_page');
     }
-    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_anime_page');
+    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(cacheKey);
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {
       try {
@@ -43,7 +44,7 @@ extension on AnilistQueries {
     if (list.values.any((items) => items.isNotEmpty)) {
       try {
         ApiCacheManager.instance.set(
-          'anilist_anime_page',
+          cacheKey,
           MediaMapWrapper(mediaMap: list).toJson(),
           ttl: const Duration(minutes: 15),
         );
@@ -162,7 +163,7 @@ String _queryAnimeList() {
   var year = currentSeasonMap.values.first;
   final extra = [
     'popularAnime: ${_buildQueryString("POPULARITY_DESC", "ANIME")}',
-    'trendingAnime: ${_buildQueryString("TRENDING_DESC", "ANIME", perPage: 12, season: season, seasonYear: year)}',
+    'trendingAnime: ${_buildQueryString("TRENDING_DESC", "ANIME", perPage: 12, season: season, seasonYear: year, applyIncludeListFilter: false)}',
   ];
   final Map<String, List<String>> queryMappings = {
     'Recent Updates': [
@@ -178,19 +179,18 @@ String _queryAnimeList() {
       'mostFavSeries: ${_buildQueryString("FAVOURITES_DESC", "ANIME", format: 'TV')}'
     ],
   };
-  String generateOrderedQueries = animeLayoutMap.entries
+  final orderedQueries = animeLayoutMap.entries
       .where((entry) => entry.value && queryMappings.containsKey(entry.key))
       .expand((entry) => queryMappings[entry.key]!)
-      .toList()
-      .join(",");
-  generateOrderedQueries += ",${extra.join(",")}";
-  return "{$generateOrderedQueries}";
+      .toList();
+  final allQueries = [...orderedQueries, ...extra].join(",");
+  return "{$allQueries}";
 }
 
 String _queryMangaList() {
   final mangaLayoutMap = loadData(PrefName.anilistMangaLayout);
   final extra = [
-    'trending: ${_buildQueryString("TRENDING_DESC", "MANGA", perPage: 12, country: "JP")}',
+    'trending: ${_buildQueryString("TRENDING_DESC", "MANGA", perPage: 12, country: "JP", applyIncludeListFilter: false)}',
     'popularManga: ${_buildQueryString("POPULARITY_DESC", "MANGA", perPage: 50, country: "JP")}',
   ];
   final Map<String, List<String>> queryMappings = {
@@ -207,13 +207,12 @@ String _queryMangaList() {
       'mostFav: ${_buildQueryString("FAVOURITES_DESC", "MANGA")}'
     ],
   };
-  String generateOrderedQueries = mangaLayoutMap.entries
+  final orderedQueries = mangaLayoutMap.entries
       .where((entry) => entry.value && queryMappings.containsKey(entry.key))
       .expand((entry) => queryMappings[entry.key]!)
-      .toList()
-      .join(",");
-  generateOrderedQueries += ",${extra.join(",")}";
-  return "{$generateOrderedQueries}";
+      .toList();
+  final allQueries = [...orderedQueries, ...extra].join(",");
+  return "{$allQueries}";
 }
 
 Future<List<Media>> _mediaList(Page? media) async {
@@ -232,12 +231,15 @@ String _buildQueryString(String sort, String type,
     String? country,
     String? season,
     int? seasonYear,
-    int perPage = 50}) {
-  final includeList = (type == "ANIME" && !loadData(PrefName.includeAnimeList))
-      ? "onList:false"
-      : (type == "MANGA" && !loadData(PrefName.includeMangaList))
+    int perPage = 50,
+    bool applyIncludeListFilter = true}) {
+  final includeList = !applyIncludeListFilter
+      ? ""
+      : (type == "ANIME" && !loadData(PrefName.includeAnimeList))
           ? "onList:false"
-          : "";
+          : (type == "MANGA" && !loadData(PrefName.includeMangaList))
+              ? "onList:false"
+              : "";
 
   final isAdult = loadData(PrefName.adultOnly) ? "isAdult:true" : "";
 
@@ -269,6 +271,8 @@ String _buildQueryString(String sort, String type,
       episodes 
       nextAiringEpisode{
         episode
+        airingAt
+        timeUntilAiring
       } 
       isAdult 
       type 

@@ -64,9 +64,9 @@ class TrackSyncManager {
   void _invalidateMediaCaches(Media media) {
     ApiCacheManager.instance.invalidate('anilist_home_page');
     ApiCacheManager.instance.invalidate('mal_home_page');
-    ApiCacheManager.instance.invalidate('anilist_anime_page');
+    ApiCacheManager.instance.invalidatePrefix('anilist_anime_page');
     ApiCacheManager.instance.invalidate('anilist_manga_page');
-    ApiCacheManager.instance.invalidate('mal_anime_page');
+    ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
     ApiCacheManager.instance.invalidate('mal_manga_page');
     ApiCacheManager.instance.invalidate('mal_animelist');
     ApiCacheManager.instance.invalidate('mal_mangalist');

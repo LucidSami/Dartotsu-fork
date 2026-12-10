@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
 import '../../Functions/Function.dart';
+import '../../Functions/SeasonUtils.dart';
 import '../../Preferences/IsarDataClasses/MalToken/MalToken.dart';
 import '../../Preferences/PrefManager.dart';
 import '../../Services/BaseServiceData.dart';
@@ -45,37 +46,17 @@ class MalController extends BaseServiceData {
 
   List<String> getStatusList(bool isAnime) => isAnime ? animeStatus : mangaStatus;
 
-  final List<String> seasons = ["winter", "spring", "summer", "fall"];
-  final int currentYear = DateTime.now().year;
-  final int currentMonth = DateTime.now().month;
+  final List<String> seasons = malSeasons;
+  int get currentYear => DateTime.now().year;
+  int get currentMonth => DateTime.now().month;
 
-  int get currentSeason {
-    if (currentMonth <= 2) return 0;
-    if (currentMonth <= 5) return 1;
-    if (currentMonth <= 8) return 2;
-    if (currentMonth <= 11) return 3;
-    return 0;
-  }
+  int get currentSeason => seasonIndexForMonth(currentMonth);
 
-  Map<String, int> getSeason(bool next) {
-    int season = currentSeason + (next ? 1 : -1);
-    int year = currentYear;
-    if (season > 3) {
-      season = 0;
-      year++;
-    }
-    if (season < 0) {
-      season = 3;
-      year--;
-    }
-    return {seasons[season]: year};
-  }
+  Map<String, int> getSeason(bool next) =>
+      resolveSeasonOffset(DateTime.now(), next ? 1 : -1, seasons: seasons);
 
-  List<Map<String, int>> get currentSeasons => [
-        getSeason(false),
-        {seasons[currentSeason]: currentYear},
-        getSeason(true),
-      ];
+  List<Map<String, int>> get currentSeasons =>
+      resolveCurrentSeasons(DateTime.now(), seasons: seasons);
 
   @override
   bool getSavedToken() {

@@ -154,8 +154,8 @@ class MediaPageSmallViewHolder extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 108,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 108, maxWidth: 165),
           child: RichText(
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
@@ -203,7 +203,9 @@ class MediaPageSmallViewHolder extends StatelessWidget {
 String formatMediaInfo(Media media) {
   final nextAiringEpisode = media.anime?.nextAiringEpisode;
   final totalEpisodes = "${media.anime?.totalEpisodes ?? "??"}";
-  return nextAiringEpisode != null && nextAiringEpisode > 0
+  final showAiredCount = nextAiringEpisode != null &&
+      (nextAiringEpisode > 0 || media.status == 'RELEASING');
+  return showAiredCount
       ? "$nextAiringEpisode / $totalEpisodes"
       : totalEpisodes;
 }

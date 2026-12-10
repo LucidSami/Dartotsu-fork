@@ -76,6 +76,20 @@ class ApiCacheManager {
     } catch (_) {}
   }
 
+  /// Removes all cached entries whose key starts with [prefix].
+  void invalidatePrefix(String prefix) {
+    _memoryCache.removeWhere((key, _) => key.startsWith(prefix));
+    try {
+      final cachePrefix = 'api_cache_$prefix';
+      final matchingKeys = PrefManager.cache.keys
+          .where((k) => k.startsWith(cachePrefix))
+          .toList();
+      for (final fullKey in matchingKeys) {
+        removeCustomData(fullKey);
+      }
+    } catch (_) {}
+  }
+
   /// Clears all memory cache.
   void clear() {
     _memoryCache.clear();

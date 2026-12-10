@@ -20,6 +20,7 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
 
   AnilistAnimeScreen(this.Anilist);
 
+  int _trendingRequestId = 0;
   var animePopular = Rxn<List<Media>>();
   var updated = Rxn<List<Media>>();
   var popularMovies = Rxn<List<Media>>();
@@ -44,11 +45,15 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
 
   @override
   Future<void> loadAll({bool force = false}) async {
+    ++_trendingRequestId;
+    selectedTrendingSeason.value = 1;
     if (force) {
-      ApiCacheManager.instance.invalidate('anilist_anime_page');
+      ApiCacheManager.instance.invalidatePrefix('anilist_anime_page');
     }
     if (!force && (animePopular.value == null || animePopular.value!.isEmpty)) {
-      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_anime_page');
+      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(
+        AnilistQueries.animePageCacheKey,
+      );
       if (cached != null) {
         try {
           final cachedMap = MediaMapWrapper.fromJson(cached).mediaMap;
@@ -128,9 +133,12 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
 
   @override
   Future<void> loadTrending(int page) async {
+    final seasonIndex = page.clamp(0, 2);
+    selectedTrendingSeason.value = seasonIndex;
+    final requestId = ++_trendingRequestId;
     trending.value = null;
     try {
-      var currentSeasonMap = Anilist.currentSeasons[page];
+      var currentSeasonMap = Anilist.currentSeasons[seasonIndex];
       var season = currentSeasonMap.keys.first;
       var year = currentSeasonMap.values.first;
       var trendingRes = await Anilist.query!.search(
@@ -143,8 +151,10 @@ class AnilistAnimeScreen extends BaseAnimeScreen {
           hdCover: true,
         ),
       );
+      if (requestId != _trendingRequestId) return;
       trending.value = trendingRes?.results ?? [];
     } catch (_) {
+      if (requestId != _trendingRequestId) return;
       trending.value = [];
     }
   }

@@ -37,6 +37,13 @@ class MalQueries extends Queries {
 
   MalQueries(this.executeQuery);
 
+  static String get animePageCacheKey {
+    final currentSeasonMap = Mal.currentSeasons[1];
+    final season = currentSeasonMap.keys.first;
+    final year = currentSeasonMap.values.first;
+    return 'mal_anime_page_${season}_$year';
+  }
+
   @override
   Future<Map<String, List<Media>>> getAnimeList({bool force = false}) =>
       _getAnimeList(force: force);

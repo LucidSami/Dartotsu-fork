@@ -18,6 +18,7 @@ class MalAnimeScreen extends BaseAnimeScreen {
 
   MalAnimeScreen(this.Mal);
 
+  int _trendingRequestId = 0;
   var animePopular = Rxn<List<Media>>();
   var updated = Rxn<List<Media>>();
   var popularMovies = Rxn<List<Media>>();
@@ -44,8 +45,15 @@ class MalAnimeScreen extends BaseAnimeScreen {
 
   @override
   Future<void> loadAll({bool force = false}) async {
-    if (animePopular.value == null || animePopular.value!.isEmpty) {
-      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('mal_anime_page');
+    ++_trendingRequestId;
+    selectedTrendingSeason.value = 1;
+    if (force) {
+      ApiCacheManager.instance.invalidatePrefix('mal_anime_page');
+    }
+    if (!force && (animePopular.value == null || animePopular.value!.isEmpty)) {
+      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(
+        MalQueries.animePageCacheKey,
+      );
       if (cached != null) {
         try {
           final cachedMap = MediaMapWrapper.fromJson(cached).mediaMap;
@@ -128,13 +136,22 @@ class MalAnimeScreen extends BaseAnimeScreen {
 
   @override
   Future<void> loadTrending(int page) async {
-    this.trending.value = null;
-    var currentSeasonMap = Mal.currentSeasons[page];
-    var season = currentSeasonMap.keys.first;
-    var year = currentSeasonMap.values.first;
-    var trending = await (Mal.query as MalQueries?)!
-        .getTrending(year: year.toString(), season: season);
-    this.trending.value = trending;
+    final seasonIndex = page.clamp(0, 2);
+    selectedTrendingSeason.value = seasonIndex;
+    final requestId = ++_trendingRequestId;
+    trending.value = null;
+    try {
+      var currentSeasonMap = Mal.currentSeasons[seasonIndex];
+      var season = currentSeasonMap.keys.first;
+      var year = currentSeasonMap.values.first;
+      var trendingRes = await (Mal.query as MalQueries?)!
+          .getTrending(year: year.toString(), season: season);
+      if (requestId != _trendingRequestId) return;
+      trending.value = trendingRes;
+    } catch (_) {
+      if (requestId != _trendingRequestId) return;
+      trending.value = [];
+    }
   }
 
   @override

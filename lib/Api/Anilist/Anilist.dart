@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 
 import '../../Functions/Function.dart';
+import '../../Functions/SeasonUtils.dart';
 import '../../NetworkManager/NetworkManager.dart';
 import '../../Preferences/PrefManager.dart';
 import '../../Widgets/CustomBottomDialog.dart';
@@ -92,41 +93,22 @@ class AnilistController extends BaseServiceData {
   var mangaFormats = ["MANGA", "NOVEL", "ONE SHOT"];
 
   final List<String> authorRoles = ["Original Creator", "Story & Art", "Story"];
-  final List<String> seasons = ["WINTER", "SPRING", "SUMMER", "FALL"];
-  final int currentYear = DateTime.now().year;
-  final int currentMonth = DateTime.now().month;
+  final List<String> seasons = anilistSeasons;
+  int get currentYear => DateTime.now().year;
+  int get currentMonth => DateTime.now().month;
 
   AnilistController() {
     query = AnilistQueries(executeQuery);
     mutations = AnilistMutations(executeQuery);
   }
 
-  int get currentSeason {
-    if (currentMonth <= 2) return 0;
-    if (currentMonth <= 5) return 1;
-    if (currentMonth <= 8) return 2;
-    if (currentMonth <= 11) return 3;
-    return 0;
-  }
+  int get currentSeason => seasonIndexForMonth(currentMonth);
 
-  Map<String, int> getSeason(bool next) {
-    int season = currentSeason + (next ? 1 : -1);
-    int year = currentYear;
-    if (season > 3) {
-      season = 0;
-      year++;
-    } else if (season < 0) {
-      season = 3;
-      year--;
-    }
-    return {seasons[season]: year};
-  }
+  Map<String, int> getSeason(bool next) =>
+      resolveSeasonOffset(DateTime.now(), next ? 1 : -1, seasons: seasons);
 
-  List<Map<String, int>> get currentSeasons => [
-    getSeason(false),
-    {seasons[currentSeason]: currentYear},
-    getSeason(true),
-  ];
+  List<Map<String, int>> get currentSeasons =>
+      resolveCurrentSeasons(DateTime.now(), seasons: seasons);
 
   @override
   bool getSavedToken() {

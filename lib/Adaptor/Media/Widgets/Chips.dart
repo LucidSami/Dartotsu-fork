@@ -5,8 +5,13 @@ import '../../../Widgets/ScrollConfig.dart';
 
 class ChipsWidget extends StatelessWidget {
   final List<ChipData> chips;
+  final double outerHorizontalPadding;
 
-  const ChipsWidget({super.key, required this.chips});
+  const ChipsWidget({
+    super.key,
+    required this.chips,
+    this.outerHorizontalPadding = 24.0,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +33,8 @@ class ChipsWidget extends StatelessWidget {
 
                 return Padding(
                   padding: EdgeInsets.only(
-                    left: isFirst ? 24.0 : 6.5,
-                    right: isLast ? 24.0 : 6.5,
+                    left: isFirst ? outerHorizontalPadding : 6.5,
+                    right: isLast ? outerHorizontalPadding : 6.5,
                   ),
                   child: GestureDetector(
                     onLongPress: () => copyToClipboard(chipData.label),

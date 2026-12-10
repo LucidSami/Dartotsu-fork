@@ -84,7 +84,12 @@ class AnimeScreenState extends State<AnimeScreen> {
               bottom: 92,
               left: 8.0,
               right: 8.0,
-              child: Center(child: ChipsWidget(chips: service.trendingChips)),
+              child: Center(
+                child: ChipsWidget(
+                  chips: service.trendingChips,
+                  outerHorizontalPadding: 8.0,
+                ),
+              ),
             ),
             Positioned(
               bottom: 0,

@@ -62,6 +62,17 @@ class AnilistQueries extends Queries {
 
   AnilistQueries(this.executeQuery);
 
+  static String get animePageCacheKey {
+    final currentSeasonMap = Anilist.currentSeasons[1];
+    final season = currentSeasonMap.keys.first;
+    final year = currentSeasonMap.values.first;
+    final adultOnly = loadData(PrefName.adultOnly);
+    return 'anilist_anime_page_${season}_${year}_$adultOnly';
+  }
+
+  @visibleForTesting
+  String buildAnimeListQueryForTesting() => _queryAnimeList();
+
   @override
   Future<bool> getUserData({bool force = false}) => _getUserData(force: force);
 

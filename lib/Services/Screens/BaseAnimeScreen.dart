@@ -11,14 +11,26 @@ import 'BaseMediaScreen.dart';
 
 abstract class BaseAnimeScreen extends BaseMediaScreen {
   var trending = Rxn<List<Media>>();
+  final selectedTrendingSeason = 1.obs;
 
   void loadTrending(int page);
 
   List<ChipData> get trendingChips => [
-        ChipData(label: getString.thisSeason, action: () => loadTrending(1)),
-        ChipData(label: getString.nextSeason, action: () => loadTrending(2)),
         ChipData(
-            label: getString.previousSeason, action: () => loadTrending(0)),
+          label: getString.previousSeason,
+          isSelected: selectedTrendingSeason.value == 0,
+          action: () => loadTrending(0),
+        ),
+        ChipData(
+          label: getString.thisSeason,
+          isSelected: selectedTrendingSeason.value == 1,
+          action: () => loadTrending(1),
+        ),
+        ChipData(
+          label: getString.nextSeason,
+          isSelected: selectedTrendingSeason.value == 2,
+          action: () => loadTrending(2),
+        ),
       ];
 
   List<Widget> trendingCards(BuildContext context) => [
