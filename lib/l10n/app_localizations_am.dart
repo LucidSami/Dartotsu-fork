@@ -9,7 +9,7 @@ class AppLocalizationsAm extends AppLocalizations {
   AppLocalizationsAm([String locale = 'am']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'አዲሱ የተሻለው መተግበሪያ\nለአኒሜ እና ማንጋ መከታተያ';
@@ -724,13 +724,6 @@ class AppLocalizationsAm extends AppLocalizations {
   String get enableDarkMode => 'ጨለማ ሁነታን አንቃ';
 
   @override
-  String get glassEffect => 'Glass Effect';
-
-  @override
-  String get glassEffectDescription =>
-      'Gives a frosted glass effect to the app';
-
-  @override
   String get coverTheme => 'Use Cover Theme';
 
   @override
@@ -817,10 +810,10 @@ class AppLocalizationsAm extends AppLocalizations {
   String get developersHelpers => 'Developers/Helpers';
 
   @override
-  String get developersHelpersDesc => 'Dartotsu\'s unpaid labours';
+  String get developersHelpersDesc => 'WeebVerse\'s unpaid labours';
 
   @override
-  String get supportMaintainer => 'የDartotsu አስተዳዳሪን መደገፍ ይፈልጋሉ?\nልገሳን ያስቡበት';
+  String get supportMaintainer => 'የWeebVerse አስተዳዳሪን መደገፍ ይፈልጋሉ?\nልገሳን ያስቡበት';
 
   @override
   String get donationGoal => 'በአሁኑ ጊዜ የልገሳ ግብ የለም';

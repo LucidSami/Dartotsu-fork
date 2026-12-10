@@ -2,7 +2,7 @@ part of '../MalQueries.dart';
 
 extension on MalQueries {
   static const field =
-      "fields=mean,num_list_users,status,nsfw,my_list_status,num_episodes,num_chapters,genres,media_type,start_date,end_date";
+      "fields=alternative_titles,mean,num_list_users,status,nsfw,my_list_status,num_episodes,num_chapters,genres,media_type,start_date,end_date";
 
   Future<List<Media>> processMediaResponse(MediaResponse? data) async {
     if (data?.data == null || data!.data!.isEmpty) return [];
@@ -120,6 +120,9 @@ extension on MalQueries {
   }
 
   Future<Map<String, List<Media>>> _getMangaList({bool force = false}) async {
+    if (force) {
+      ApiCacheManager.instance.invalidatePrefix('mal_manga_page');
+    }
     final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('mal_manga_page');
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {

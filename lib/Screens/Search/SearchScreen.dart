@@ -13,7 +13,6 @@ import '../../DataClass/SearchResults.dart';
 import '../../Services/MediaService.dart';
 import '../../Theme/Colors.dart';
 import '../../Theme/ThemeProvider.dart';
-import '../../Widgets/LoadSvg.dart';
 import '../../Widgets/ScrollConfig.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -35,14 +34,16 @@ class SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
-    super.dispose();
     _debounce?.cancel();
+    _searchController.dispose();
     screen.remove();
+    super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    _searchController.text = widget.args?.search ?? '';
     service = context.currentService(listen: false);
     if (service.searchScreen != null) {
       screen = service.searchScreen!;
@@ -116,9 +117,10 @@ class SearchScreenState extends State<SearchScreen> {
                                   left: 16,
                                 ),
                                 trailing: IconButton(
-                                  icon: loadSvg(
-                                    "assets/svg/github.svg",
-                                    color: theme.primary,
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    color: theme.onSurfaceVariant,
+                                    size: 20,
                                   ),
                                   onPressed: () {
                                     setState(() {
@@ -131,7 +133,7 @@ class SearchScreenState extends State<SearchScreen> {
                                 ),
                                 onTap: () {
                                   _searchController.text = searchHistory[index];
-                                  _onSearchChanged(searchHistory[index]);
+                                  _executeSearch(searchHistory[index]);
                                 },
                               ),
                             ),
@@ -180,41 +182,66 @@ class SearchScreenState extends State<SearchScreen> {
                 icon: const Icon(Icons.arrow_back_ios),
               ),
               Expanded(
-                child: TextField(
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.0,
-                  ),
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16.0,
-                    ),
-                    hintText: widget.title.name,
-                    hintStyle: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14.0,
-                    ),
-                    suffixIcon: Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      child: Icon(Icons.search, color: theme.onSurface),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide(
-                        color: theme.primaryContainer,
-                        width: 2.0,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _searchController,
+                  builder: (context, textValue, _) {
+                    return TextField(
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14.0,
                       ),
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey.withOpacity(0.2),
-                  ),
-                  onChanged: _onSearchChanged,
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                        ),
+                        hintText: widget.title.name,
+                        hintStyle: const TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14.0,
+                        ),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (textValue.text.isNotEmpty)
+                              IconButton(
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  color: theme.onSurfaceVariant,
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _executeSearch('');
+                                },
+                              ),
+                            IconButton(
+                              icon: Icon(Icons.search, color: theme.onSurface),
+                              onPressed: () =>
+                                  _executeSearch(_searchController.text),
+                            ),
+                          ],
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide(
+                            color: theme.primaryContainer,
+                            width: 2.0,
+                          ),
+                        ),
+                        filled: true,
+                        fillColor: Colors.grey.withValues(alpha: 0.2),
+                      ),
+                      onChanged: _onSearchChanged,
+                      onSubmitted: _executeSearch,
+                    );
+                  },
                 ),
               ),
             ],
@@ -251,26 +278,35 @@ class SearchScreenState extends State<SearchScreen> {
 
   void _onSearchChanged(String value) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      var key =
-          "${service.getName}${widget.title.name.toUpperCase()}_searchHistory";
-      List<String> searchHistory = loadCustomData(key) ?? [];
-      if (!searchHistory.contains(value.trim().toLowerCase()) &&
-          value.isNotEmpty) {
-        var list = List<String>.from(searchHistory);
-        list.add(value.trim().toLowerCase());
-        saveCustomData(key, list);
-      }
+    _debounce = Timer(
+      const Duration(milliseconds: 500),
+      () => _performSearch(value),
+    );
+  }
 
-      screen.searchResults.value = screen.searchResults.value
-        ..search = value.isEmpty ? null : value;
+  void _executeSearch(String value) {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _performSearch(value);
+  }
 
-      if (value.isNotEmpty ||
-          screen.searchResults.value.toChipList().isNotEmpty) {
-        screen.search();
-      } else {
-        screen.showHistory.value = true;
-      }
-    });
+  void _performSearch(String value) {
+    final trimmed = value.trim();
+    final key =
+        "${service.getName}${widget.title.name.toUpperCase()}_searchHistory";
+    final List<String> searchHistory = loadCustomData(key) ?? [];
+    if (trimmed.isNotEmpty && !searchHistory.contains(trimmed.toLowerCase())) {
+      final list = List<String>.from(searchHistory)..add(trimmed.toLowerCase());
+      saveCustomData(key, list);
+    }
+
+    screen.searchResults.value = screen.searchResults.value
+      ..search = trimmed.isEmpty ? null : trimmed;
+
+    if (trimmed.isNotEmpty ||
+        screen.searchResults.value.toChipList().isNotEmpty) {
+      screen.search();
+    } else {
+      screen.showHistory.value = true;
+    }
   }
 }

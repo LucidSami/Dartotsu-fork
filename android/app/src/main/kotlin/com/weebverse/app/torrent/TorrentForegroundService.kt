@@ -1,4 +1,4 @@
-package ani.aayush262.dartotsu.torrent
+package com.weebverse.app.torrent
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -115,7 +115,7 @@ class TorrentForegroundService : Service() {
         val iconRes = applicationInfo.icon.takeIf { it != 0 }
             ?: android.R.drawable.stat_sys_download
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Dartotsu Torrent Stream")
+            .setContentTitle("WeebVerse Torrent Stream")
             .setContentText("Streaming video peer-to-peer")
             .setSmallIcon(iconRes)
             .setOngoing(true)

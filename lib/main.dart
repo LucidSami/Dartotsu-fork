@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:app_links/app_links.dart';
 import 'package:dartotsu/Functions/Extensions.dart';
@@ -42,7 +41,6 @@ import 'Services/MediaService.dart';
 import 'Services/ServiceSwitcher.dart';
 import 'Theme/ThemeManager.dart';
 import 'Theme/ThemeProvider.dart';
-import 'Widgets/CachedNetworkImage.dart';
 import 'l10n/app_localizations.dart';
 import 'logger.dart';
 
@@ -295,7 +293,7 @@ class MyApp extends StatelessWidget {
               ],
               supportedLocales: AppLocalizations.supportedLocales,
               locale: Locale(loadData(PrefName.defaultLanguage)),
-              title: 'Dartotsu',
+              title: 'WeebVerse',
               themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
               debugShowCheckedModeBanner: false,
               enableLog: true,
@@ -342,56 +340,6 @@ class MainScreenState extends State<MainScreen> {
     });
   }
 
-  Widget _buildBackground(ThemeNotifier themeNotifier, MediaService service) {
-    if (!themeNotifier.useGlassMode) return const SizedBox.shrink();
-    var theme = Theme.of(context).colorScheme;
-    return Positioned.fill(
-      child: RepaintBoundary(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 2.0, sigmaY: 2.0, tileMode: TileMode.decal),
-                  child: Opacity(
-                    opacity: 0.8,
-                    child: Obx(
-                      () => cachedNetworkImage(
-                        imageUrl: service.data.bg.value.isNotEmpty
-                            ? service.data.bg.value
-                            : 'https://wallpapercat.com/download/1198914',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          // Gradient overlay at the bottom 75%
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: 0.75,
-                widthFactor: 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, theme.surface],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildBody(MediaService service) {
     return Obx(() {
       final navItems = service.navBarItem;
@@ -417,19 +365,11 @@ class MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final themeNotifier = Provider.of<ThemeNotifier>(context);
     final service = context.currentService();
-    ThemedContainer(
-      context: context,
-      child: const Icon(Icons.search),
-      borderRadius: BorderRadius.circular(16.0),
-      padding: const EdgeInsets.all(4.0),
-    );
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          _buildBackground(themeNotifier, service),
           Row(
             children: [
               if (!context.isPhone) SizedBox(width: 100, child: _navbar),

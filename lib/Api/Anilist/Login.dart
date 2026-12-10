@@ -21,7 +21,7 @@ CustomBottomDialog login(BuildContext context) {
               'https://anilist.co/api/v2/oauth/authorize?client_id=14959&response_type=token';
           var response = await FlutterWebAuth2.authenticate(
             options: const FlutterWebAuth2Options(
-              windowName: 'Dartotsu',
+              windowName: 'WeebVerse',
               useWebview: true,
             ),
             url: url,

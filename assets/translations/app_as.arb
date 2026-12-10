@@ -1,5 +1,5 @@
 {
-    "appName": "Dartotsu",
+    "appName": "WeebVerse",
     "@appName": {},
     "notifications": "জাননীসমূহ",
     "@notifications": {},
@@ -627,16 +627,12 @@
     "@readerSettings": {},
     "hideScrollbar": "স্ক্ৰলবাৰ লুকুৱাওক",
     "@hideScrollbar": {},
-    "glassEffect": "গ্লাছ প্ৰভাৱ",
-    "@glassEffect": {},
     "ltr": "বাওঁফালৰ পৰা সোঁফাললৈ",
     "@ltr": {},
     "coverThemeDescription": "মিডিয়াৰ কভাৰ ছবি থীমৰ ৰং হিচাপে ব্যৱহাৰ কৰক",
     "@coverThemeDescription": {},
     "rtl": "সোঁফালৰ পৰা বাওঁফাললৈ",
     "@rtl": {},
-    "glassEffectDescription": "এপত কুঁৱলীৰ দৰে গ্লাছৰ প্ৰভাৱ দিয়ে",
-    "@glassEffectDescription": {},
     "nextEpisodeRelease": "পৰৱৰ্তী পৰ্ব {episode} মুক্তি পাব",
     "@nextEpisodeRelease": {
         "description": "Message showing the next episode info",

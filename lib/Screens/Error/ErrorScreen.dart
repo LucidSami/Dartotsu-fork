@@ -221,7 +221,7 @@ class _ErrorScreenState extends State<ErrorScreen> {
       final text = 'Error:\n${widget.error}\n\nStack Trace:\n${widget.stackTrace}';
       await Share.share(
         text,
-        subject: 'Dartotsu Crash Logs',
+        subject: 'WeebVerse Crash Logs',
       );
     } catch (_) {
       snackString('Failed to share error');

@@ -1,10 +1,10 @@
-package ani.aayush262.dartotsu
+package com.weebverse.app
 
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
-import ani.aayush262.dartotsu.player.DartotsuExoPlayerPlugin
-import ani.aayush262.dartotsu.torrent.TorrentForegroundService
+import com.weebverse.app.player.DartotsuExoPlayerPlugin
+import com.weebverse.app.torrent.TorrentForegroundService
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 

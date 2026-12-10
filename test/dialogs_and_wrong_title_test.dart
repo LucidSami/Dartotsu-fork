@@ -30,9 +30,6 @@ class _FakeThemeNotifier extends ChangeNotifier implements ThemeNotifier {
   int get customColor => 4280391411;
 
   @override
-  bool get useGlassMode => false;
-
-  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

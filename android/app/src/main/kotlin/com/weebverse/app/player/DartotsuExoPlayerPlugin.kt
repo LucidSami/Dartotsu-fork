@@ -1,4 +1,4 @@
-package ani.aayush262.dartotsu.player
+package com.weebverse.app.player
 
 import android.app.Activity
 import android.content.Context

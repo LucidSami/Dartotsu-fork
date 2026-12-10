@@ -54,16 +54,6 @@ class SettingsThemeScreenState extends BaseSettingsScreen {
       ),
       Setting(
         type: SettingType.switchType,
-        name: getString.glassEffect,
-        description: getString.glassEffectDescription,
-        icon: Icons.blur_on_outlined,
-        isChecked: themeNotifier.useGlassMode,
-        onSwitchChange: (bool value) async {
-          themeNotifier.setGlassEffect(value);
-        },
-      ),
-      Setting(
-        type: SettingType.switchType,
         name: getString.oledThemeVariant,
         description: getString.oledThemeVariantDescription,
         icon: Icons.brightness_4,

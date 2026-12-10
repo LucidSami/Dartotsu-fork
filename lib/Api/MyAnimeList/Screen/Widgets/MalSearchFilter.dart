@@ -11,29 +11,6 @@ class MalSearchFilter extends StatefulWidget {
   final SearchResults searchResults;
   final void Function(SearchResults) onFilterChanged;
 
-  const MalSearchFilter({
-    super.key,
-    required this.type,
-    required this.searchResults,
-    required this.onFilterChanged,
-  });
-
-  @override
-  State<StatefulWidget> createState() => _MalSearchFilterState();
-}
-
-class _MalSearchFilterState extends State<MalSearchFilter> {
-  late SearchResults searchResults;
-
-  Rx<String?> format = Rx(null);
-  Rx<String?> sort = Rx(null);
-  Rx<String?> status = Rx(null);
-  Rx<List<String>?> genres = Rx(null);
-
-  final List<String> animeFormats = ['tv', 'movie', 'ova', 'special'];
-  final List<String> mangaFormats = ['manga', 'novels', 'manhwa', 'one_shot'];
-  final List<String> sortOptions = ['bypopularity', 'all', 'favorite', 'airing', 'upcoming'];
-
   static const List<String> malAnimeGenres = [
     'Action',
     'Adventure',
@@ -80,16 +57,61 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
     'Work Life',
   ];
 
+  const MalSearchFilter({
+    super.key,
+    required this.type,
+    required this.searchResults,
+    required this.onFilterChanged,
+  });
+
+  @override
+  State<StatefulWidget> createState() => _MalSearchFilterState();
+}
+
+class _MalSearchFilterState extends State<MalSearchFilter> {
+  late SearchResults searchResults;
+
+  Rx<String?> format = Rx(null);
+  Rx<String?> sort = Rx(null);
+  Rx<String?> status = Rx(null);
+  Rx<String?> season = Rx(null);
+  Rx<int?> seasonYear = Rx(null);
+  Rx<List<String>?> genres = Rx(null);
+
+  final List<String> animeFormats = ['tv', 'movie', 'ova', 'special'];
+  final List<String> mangaFormats = ['manga', 'novels', 'manhwa', 'one_shot'];
+  final List<String> animeSortOptions = [
+    'bypopularity',
+    'all',
+    'favorite',
+    'airing',
+    'upcoming',
+  ];
+  final List<String> mangaSortOptions = ['bypopularity', 'all', 'favorite'];
+  final List<String> seasons = ['winter', 'spring', 'summer', 'fall'];
+
   @override
   void initState() {
     super.initState();
-    searchResults = widget.searchResults;
-    format.value = searchResults.format;
-    sort.value = searchResults.sort;
-    status.value = searchResults.status;
-    genres.value = searchResults.genres != null
-        ? List<String>.from(searchResults.genres!)
-        : null;
+    _syncFromSearchResults(widget.searchResults);
+  }
+
+  @override
+  void didUpdateWidget(covariant MalSearchFilter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchResults != widget.searchResults) {
+      _syncFromSearchResults(widget.searchResults);
+    }
+  }
+
+  void _syncFromSearchResults(SearchResults sr) {
+    searchResults = sr;
+    format.value = sr.format;
+    sort.value = sr.sort;
+    status.value = sr.status;
+    season.value = sr.season;
+    seasonYear.value = sr.seasonYear;
+    genres.value = sr.genres != null ? List<String>.from(sr.genres!) : null;
   }
 
   void reset() {
@@ -100,6 +122,8 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
     format.value = null;
     sort.value = null;
     status.value = null;
+    season.value = null;
+    seasonYear.value = null;
     genres.value = null;
   }
 
@@ -108,6 +132,8 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
       ..format = format.value
       ..sort = sort.value
       ..status = status.value
+      ..season = widget.type == SearchType.ANIME ? season.value : null
+      ..seasonYear = widget.type == SearchType.ANIME ? seasonYear.value : null
       ..genres = (genres.value != null && genres.value!.isNotEmpty)
           ? genres.value
           : null;
@@ -119,6 +145,7 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
   Widget build(BuildContext context) {
     return ElevatedButton.icon(
       onPressed: () {
+        _syncFromSearchResults(widget.searchResults);
         showCustomBottomDialog(
           context,
           CustomBottomDialog(
@@ -182,7 +209,9 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
   }
 
   Widget _buildDropdowns() {
-    final formats = widget.type == SearchType.ANIME ? animeFormats : mangaFormats;
+    final isAnime = widget.type == SearchType.ANIME;
+    final formats = isAnime ? animeFormats : mangaFormats;
+    final sorts = isAnime ? animeSortOptions : mangaSortOptions;
 
     return Column(
       children: [
@@ -202,7 +231,7 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
               child: buildDropdownMenu(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 borderRadius: 16,
-                options: sortOptions,
+                options: sorts,
                 hintText: 'Ranking / Sort',
                 onChanged: (value) => sort.value = value,
                 currentValue: sort.value,
@@ -210,12 +239,44 @@ class _MalSearchFilterState extends State<MalSearchFilter> {
             ),
           ],
         ),
+        if (isAnime) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: buildDropdownMenu(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  borderRadius: 16,
+                  options: seasons,
+                  hintText: 'Season',
+                  onChanged: (value) => season.value = value,
+                  currentValue: season.value,
+                ),
+              ),
+              Expanded(
+                child: buildDropdownMenu(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  borderRadius: 16,
+                  options: List.generate(
+                    (DateTime.now().year + 2) - 1970,
+                    (index) => (1970 + index).toString(),
+                  ).reversed.toList(),
+                  hintText: 'Year',
+                  onChanged: (value) => seasonYear.value = int.tryParse(value),
+                  currentValue: seasonYear.value?.toString(),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
 
   Widget _buildGenreSelector() {
-    final allGenres = widget.type == SearchType.ANIME ? malAnimeGenres : malMangaGenres;
+    final allGenres = widget.type == SearchType.ANIME
+        ? MalSearchFilter.malAnimeGenres
+        : MalSearchFilter.malMangaGenres;
     final selectedList = genres.value ?? [];
     final selectedCount = selectedList.length;
     final theme = Theme.of(context).colorScheme;

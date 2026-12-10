@@ -70,6 +70,11 @@ class AnilistQueries extends Queries {
     return 'anilist_anime_page_${season}_${year}_$adultOnly';
   }
 
+  static String get mangaPageCacheKey {
+    final adultOnly = loadData(PrefName.adultOnly);
+    return 'anilist_manga_page_$adultOnly';
+  }
+
   @visibleForTesting
   String buildAnimeListQueryForTesting() => _queryAnimeList();
 

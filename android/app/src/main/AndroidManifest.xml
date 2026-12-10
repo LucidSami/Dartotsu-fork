@@ -25,7 +25,7 @@
         android:name="${applicationName}"
         android:banner="@mipmap/ic_banner_foreground"
         android:icon="@mipmap/ic_launcher"
-        android:label="Dartotsu"
+        android:label="WeebVerse"
         android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"
         android:requestLegacyExternalStorage="true"
@@ -115,17 +115,23 @@
         <activity
             android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
             android:exported="true">
-            <intent-filter android:label="Login for Dartotsu">
+            <intent-filter android:label="Login for WeebVerse">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dantotsu" />
             </intent-filter>
-            <intent-filter android:label="Login for Dartotsu">
+            <intent-filter android:label="Login for WeebVerse">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dartotsu" />
+            </intent-filter>
+            <intent-filter android:label="Login for WeebVerse">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="weebverse" />
             </intent-filter>
         </activity>
         <service

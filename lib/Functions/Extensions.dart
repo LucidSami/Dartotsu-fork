@@ -45,12 +45,4 @@ extension Stuff on BuildContext {
 
   ThemeNotifier get themeNotifierListen =>
       Provider.of<ThemeNotifier>(this, listen: true);
-
-  bool get useGlassMode {
-    return themeNotifier.useGlassMode;
-  }
-
-  bool get useGlassModeListen {
-    return themeNotifierListen.useGlassMode;
-  }
 }

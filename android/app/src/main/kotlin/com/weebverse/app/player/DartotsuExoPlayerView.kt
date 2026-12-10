@@ -1,4 +1,4 @@
-package ani.aayush262.dartotsu.player
+package com.weebverse.app.player
 
 import android.app.Activity
 import android.content.Context
@@ -13,7 +13,7 @@ import android.view.LayoutInflater
 import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
-import ani.aayush262.dartotsu.R
+import com.weebverse.app.R
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C

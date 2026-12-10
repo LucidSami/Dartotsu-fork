@@ -9,7 +9,7 @@ fi
 BUNDLE_DIR="$(cd "$1" && pwd)"
 LIB_DIR="$BUNDLE_DIR/lib"
 
-if [ ! -x "$BUNDLE_DIR/dartotsu" ] || [ ! -d "$LIB_DIR" ]; then
+if [ ! -x "$BUNDLE_DIR/weebverse" ] || [ ! -d "$LIB_DIR" ]; then
   echo "Invalid Flutter Linux bundle directory: $BUNDLE_DIR" >&2
   exit 1
 fi
@@ -133,7 +133,7 @@ has_needed() {
 }
 
 collect_scan_targets() {
-  echo "$BUNDLE_DIR/dartotsu"
+  echo "$BUNDLE_DIR/weebverse"
   find "$LIB_DIR" -maxdepth 1 -type f -name '*.so*' ! -name 'libapp.so'
   if [ -d "$LIB_DIR/wpe-webkit-2.0" ]; then
     while IFS= read -r candidate; do
@@ -183,7 +183,7 @@ while :; do
 done
 
 # Ensure executable/shared library permissions before and after patchelf.
-chmod 755 "$BUNDLE_DIR/dartotsu"
+chmod 755 "$BUNDLE_DIR/weebverse"
 find "$LIB_DIR" -maxdepth 1 -type f -name '*.so*' -exec chmod u+w,a+rx {} +
 if [ -d "$LIB_DIR/wpe-webkit-2.0" ]; then
   find "$LIB_DIR/wpe-webkit-2.0" -type f -exec chmod u+w,a+rx {} +
@@ -191,7 +191,7 @@ fi
 
 # Patch RUNPATH so the binary, bundled .so libraries, and WPE helpers resolve
 # sibling bundled libraries without external LD_LIBRARY_PATH.
-patchelf --set-rpath '$ORIGIN/lib' "$BUNDLE_DIR/dartotsu"
+patchelf --set-rpath '$ORIGIN/lib' "$BUNDLE_DIR/weebverse"
 
 while IFS= read -r so; do
   if has_needed "$so"; then
@@ -217,7 +217,7 @@ ldconfig -n "$LIB_DIR" || true
 
 # Strict self-containment verification with LD_LIBRARY_PATH unset.
 for req in \
-  "$BUNDLE_DIR/dartotsu" \
+  "$BUNDLE_DIR/weebverse" \
   "$LIB_DIR/libdartotsu_torrent.so" \
   "$LIB_DIR/librhttp.so" \
   "$LIB_DIR/libisar.so" \
@@ -236,24 +236,24 @@ done
 
 if command -v nm >/dev/null 2>&1; then
   # Capture first: `nm | grep -q` under pipefail fails with SIGPIPE on a match.
-  exported_syms="$(nm -D --defined-only "$BUNDLE_DIR/dartotsu" 2>/dev/null || true)"
+  exported_syms="$(nm -D --defined-only "$BUNDLE_DIR/weebverse" 2>/dev/null || true)"
   if ! grep -qE ' [Tt] g_subprocess_launcher_spawnv$' <<<"$exported_syms"; then
-    echo "Expected $BUNDLE_DIR/dartotsu to export g_subprocess_launcher_spawnv" >&2
+    echo "Expected $BUNDLE_DIR/weebverse to export g_subprocess_launcher_spawnv" >&2
     exit 1
   fi
 fi
 
 if [ -f "$BUNDLE_DIR/data/flutter_assets/assets/images/logo.png" ]; then
-  cp -f "$BUNDLE_DIR/data/flutter_assets/assets/images/logo.png" "$BUNDLE_DIR/dartotsu.png"
+  cp -f "$BUNDLE_DIR/data/flutter_assets/assets/images/logo.png" "$BUNDLE_DIR/weebverse.png"
 fi
 
-cat > "$BUNDLE_DIR/Dartotsu.sh" <<'EOF'
+cat > "$BUNDLE_DIR/WeebVerse.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SELF_DIR/dartotsu" "$@"
+exec "$SELF_DIR/weebverse" "$@"
 EOF
-chmod 755 "$BUNDLE_DIR/Dartotsu.sh"
+chmod 755 "$BUNDLE_DIR/WeebVerse.sh"
 
 while IFS= read -r target; do
   missing="$(env -u LD_LIBRARY_PATH ldd "$target" 2>&1 | grep 'not found' || true)"

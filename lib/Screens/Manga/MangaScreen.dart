@@ -8,10 +8,14 @@ import '../../Adaptor/Media/MediaAdaptor.dart';
 import '../../Adaptor/Media/Widgets/Chips.dart';
 import '../../Adaptor/Media/Widgets/MediaCard.dart';
 import '../../Animation/SlideInAnimation.dart';
+import '../../DataClass/SearchResults.dart';
+import '../../Functions/Function.dart';
+import '../../Screens/Search/SearchScreen.dart';
 import '../../Services/Screens/BaseMangaScreen.dart';
 import '../../Services/ServiceSwitcher.dart';
 import '../../Theme/LanguageSwitcher.dart';
 import '../../Theme/ThemeManager.dart';
+import '../../Widgets/GenrePickerSheet.dart';
 import '../../Widgets/ScrollConfig.dart';
 import '../Home/Widgets/ServiceSwitcherBar.dart';
 
@@ -85,7 +89,12 @@ class MangaScreenState extends State<MangaScreen> {
               bottom: 92,
               left: 8.0,
               right: 8.0,
-              child: Center(child: ChipsWidget(chips: service.trendingChips)),
+              child: Center(
+                child: ChipsWidget(
+                  chips: service.trendingChips,
+                  outerHorizontalPadding: 8.0,
+                ),
+              ),
             ),
             Positioned(
               bottom: 0,
@@ -99,13 +108,31 @@ class MangaScreenState extends State<MangaScreen> {
                       context,
                       getString.genres,
                       "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
-                      onTap: () {},
+                      onTap: () =>
+                          showGenrePickerSheet(context, SearchType.MANGA),
                     ),
                     MediaCard(
                       context,
                       getString.topScore,
                       "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
-                      onTap: () {},
+                      onTap: () {
+                        final isMal =
+                            Provider.of<MediaServiceProvider>(
+                              context,
+                              listen: false,
+                            ).currentService.getName ==
+                            'MAL';
+                        navigateToPage(
+                          context,
+                          SearchScreen(
+                            title: SearchType.MANGA,
+                            args: SearchResults(
+                              type: SearchType.MANGA,
+                              sort: isMal ? 'all' : 'SCORE_DESC',
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

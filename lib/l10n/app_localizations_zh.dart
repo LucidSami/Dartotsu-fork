@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => '全新最佳应用\n追踪动漫和漫画';
@@ -721,13 +721,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enableDarkMode => '启用深色模式';
 
   @override
-  String get glassEffect => 'Glass Effect';
-
-  @override
-  String get glassEffectDescription =>
-      'Gives a frosted glass effect to the app';
-
-  @override
   String get coverTheme => 'Use Cover Theme';
 
   @override
@@ -813,10 +806,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get developersHelpers => '开发商/经理';
 
   @override
-  String get developersHelpersDesc => 'Dartotsu的无报酬劳动';
+  String get developersHelpersDesc => 'WeebVerse的无报酬劳动';
 
   @override
-  String get supportMaintainer => '想要支持Dartotsu的维护者吗？\n考虑捐赠';
+  String get supportMaintainer => '想要支持WeebVerse的维护者吗？\n考虑捐赠';
 
   @override
   String get donationGoal => '目前没有捐赠目标';

@@ -9,7 +9,7 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'Anime ve Manga Takibi İçin\nYENİ En İyi Uygulama';
@@ -734,12 +734,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get enableDarkMode => 'Karanlık Modu Etkinleştir';
 
   @override
-  String get glassEffect => 'Cam Etkisi';
-
-  @override
-  String get glassEffectDescription => 'Uygulamaya soğuk bir cam etkisi verir';
-
-  @override
   String get coverTheme => 'Use Cover Theme';
 
   @override
@@ -828,11 +822,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get developersHelpers => 'Geliştiriciler / Yardımcılar';
 
   @override
-  String get developersHelpersDesc => 'Dartotsu\'nun ödenmemiş işgücü';
+  String get developersHelpersDesc => 'WeebVerse\'nun ödenmemiş işgücü';
 
   @override
   String get supportMaintainer =>
-      'Dartotsu\'nun Geliştiricisini Desteklemek mi İstiyorsunuz?\nBağış Yapmayı Düşünün';
+      'WeebVerse\'nun Geliştiricisini Desteklemek mi İstiyorsunuz?\nBağış Yapmayı Düşünün';
 
   @override
   String get donationGoal => 'Şu anda bağış hedefi yok';

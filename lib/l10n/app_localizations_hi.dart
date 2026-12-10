@@ -9,7 +9,7 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline =>
@@ -731,12 +731,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get enableDarkMode => 'डार्क मोड सक्षम करें';
-
-  @override
-  String get glassEffect => 'ग्लास प्रभाव';
-
-  @override
-  String get glassEffectDescription => 'एप्लिकेशन को ठंढा गिलास प्रभाव देता है';
 
   @override
   String get coverTheme => 'आवरण थीम का उपयोग करें';

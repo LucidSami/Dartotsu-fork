@@ -95,7 +95,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final animate = _currentPage == 0;
 
     return PageViewModel(
-      titleWidget: const Text("Welcome to Dartotsu")
+      titleWidget: const Text("Welcome to WeebVerse")
           .animate(target: animate ? 1 : 0)
           .fadeIn(duration: 800.ms)
           .slideY(begin: 0.3, end: 0),

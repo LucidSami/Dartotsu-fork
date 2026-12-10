@@ -3,7 +3,7 @@
     "@discord": {},
     "kitsu": "Kitsu",
     "@kitsu": {},
-    "appName": "Dartotsu",
+    "appName": "WeebVerse",
     "@appName": {},
     "simkl": "Simkl",
     "@simkl": {},
@@ -105,7 +105,7 @@
             }
         }
     },
-    "developersHelpersDesc": "O esforço dedicado (não pago) do Dartotsu",
+    "developersHelpersDesc": "O esforço dedicado (não pago) do WeebVerse",
     "@developersHelpersDesc": {},
     "watching": "Assistindo",
     "@watching": {},
@@ -477,7 +477,7 @@
             }
         }
     },
-    "supportMaintainer": "Quer ajudar o Dartotsu a continuar rolando?\nDoe e faça a diferença ;)",
+    "supportMaintainer": "Quer ajudar o WeebVerse a continuar rolando?\nDoe e faça a diferença ;)",
     "@supportMaintainer": {},
     "relations": "Relacionados",
     "@relations": {},
@@ -646,16 +646,12 @@
     "@hidePrivateDescription": {},
     "season": "Temporada",
     "@season": {},
-    "glassEffect": "Efeito de vidro",
-    "@glassEffect": {},
     "ltr": "Esquerda para a direita",
     "@ltr": {},
     "coverThemeDescription": "Use a imagem da capa da mídia como cor do tema",
     "@coverThemeDescription": {},
     "rtl": "Direita à esquerda",
     "@rtl": {},
-    "glassEffectDescription": "Dá um efeito de vidro fosco para o aplicativo",
-    "@glassEffectDescription": {},
     "nextEpisodeRelease": "Episódio {episode} será lançado em",
     "@nextEpisodeRelease": {
         "description": "Message showing the next episode info",

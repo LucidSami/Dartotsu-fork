@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "ani.aayush262.dartotsu"
+    namespace = "com.weebverse.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -27,11 +27,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "ani.aayush262.dartotsu"
+        applicationId = "com.weebverse.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionName = "1.00"
     }
 
     signingConfigs {

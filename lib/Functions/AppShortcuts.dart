@@ -40,12 +40,6 @@ bool appShortcuts(KeyEvent event, BuildContext context) {
 
   var theme = Provider.of<ThemeNotifier>(context, listen: false);
   switch (event.logicalKey) {
-    case LogicalKeyboardKey.keyG:
-      final v = !theme.useGlassMode;
-      theme.setGlassEffect(v);
-      snackString(v ? 'Glass effect enabled' : 'Glass effect disabled');
-      return true;
-
     case LogicalKeyboardKey.keyM:
       final v = !theme.useMaterialYou;
       theme.setMaterialYou(v);

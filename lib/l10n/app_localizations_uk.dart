@@ -9,7 +9,7 @@ class AppLocalizationsUk extends AppLocalizations {
   AppLocalizationsUk([String locale = 'uk']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline =>
@@ -737,13 +737,6 @@ class AppLocalizationsUk extends AppLocalizations {
   String get enableDarkMode => 'Увімкнути темний режим';
 
   @override
-  String get glassEffect => 'Ефект скла';
-
-  @override
-  String get glassEffectDescription =>
-      'Подарує заморожений ефект скла до програми';
-
-  @override
   String get coverTheme => 'Використання теми Cover';
 
   @override
@@ -838,7 +831,7 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get supportMaintainer =>
-      'Хочете підтримати розробника Dartotsu?\nПодумайте про пожертву';
+      'Хочете підтримати розробника WeebVerse?\nПодумайте про пожертву';
 
   @override
   String get donationGoal => 'Немає цільових пожертв';

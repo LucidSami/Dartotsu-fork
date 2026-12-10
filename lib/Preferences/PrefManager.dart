@@ -79,7 +79,7 @@ class PrefManager {
   static Future<void> init() async {
     try {
       final path = await getDirectory(subPath: 'settings');
-      dartotsuPreferences = _open('DartotsuSettings', path!.path);
+      dartotsuPreferences = _open('WeebVerseSettings', path!.path);
       await _populateCache();
     } catch (e) {
       debugPrint('Error initializing preferences: $e');
@@ -281,7 +281,7 @@ class PrefManager {
       }
 
       String withAppRoot(String base) =>
-          base.endsWith('Dartotsu') ? base : path.join(base, 'Dartotsu');
+          base.endsWith('WeebVerse') ? base : path.join(base, 'WeebVerse');
 
       final base = withAppRoot(appDir.path);
       return await ensureDir(path.join(base, subPath ?? ''));

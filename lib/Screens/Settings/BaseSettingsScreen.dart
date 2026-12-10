@@ -1,13 +1,6 @@
-import 'dart:ui';
-
 import 'package:dartotsu/Functions/Extensions.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get_state_manager/src/rx_flutter/rx_obx_widget.dart';
-import 'package:provider/provider.dart';
 
-import '../../Services/MediaService.dart';
-import '../../Theme/ThemeProvider.dart';
-import '../../Widgets/CachedNetworkImage.dart';
 import '../../Widgets/ScrollConfig.dart';
 
 abstract class BaseSettingsScreen<T extends StatefulWidget> extends State<T> {
@@ -21,12 +14,9 @@ abstract class BaseSettingsScreen<T extends StatefulWidget> extends State<T> {
 
   @override
   Widget build(BuildContext context) {
-    final themeNotifier = Provider.of<ThemeNotifier>(context);
-    final service = context.currentService();
     return Scaffold(
       body: Stack(
         children: [
-          _buildBackground(themeNotifier, service),
           CustomScrollConfig(
             context,
             children: [
@@ -43,54 +33,6 @@ abstract class BaseSettingsScreen<T extends StatefulWidget> extends State<T> {
                 ),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBackground(ThemeNotifier themeNotifier, MediaService service) {
-    if (!themeNotifier.useGlassMode) return const SizedBox.shrink();
-    var theme = Theme.of(context).colorScheme;
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 2.0, sigmaY: 2.0, tileMode: TileMode.decal),
-                child: Opacity(
-                  opacity: 0.8,
-                  child: Obx(
-                    () => cachedNetworkImage(
-                      imageUrl: service.data.bg.value.isNotEmpty
-                          ? service.data.bg.value
-                          : 'https://wallpapercat.com/download/1198914',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Gradient overlay at the bottom 75%
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: 0.75,
-                widthFactor: 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, theme.surface],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),

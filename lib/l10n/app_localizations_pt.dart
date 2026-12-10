@@ -9,7 +9,7 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'O NOVO Melhor App Para\nAcompanhar Animes & Mangás';
@@ -735,13 +735,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get enableDarkMode => 'Ativar o Modo Escuro';
 
   @override
-  String get glassEffect => 'Efeito de vidro';
-
-  @override
-  String get glassEffectDescription =>
-      'Dá um efeito de vidro fosco para o aplicativo';
-
-  @override
   String get coverTheme => 'Usar tema de capa';
 
   @override
@@ -830,11 +823,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get developersHelpers => 'Desenvolvedores/Ajudantes';
 
   @override
-  String get developersHelpersDesc => 'Trabalhos não pagos de Dartotsu';
+  String get developersHelpersDesc => 'Trabalhos não pagos de WeebVerse';
 
   @override
   String get supportMaintainer =>
-      'Quer apoiar o mantenedor do Dartotsu?\nConsidere fazer uma doação';
+      'Quer apoiar o mantenedor do WeebVerse?\nConsidere fazer uma doação';
 
   @override
   String get donationGoal => 'Sem meta de doação no momento';
@@ -860,7 +853,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   AppLocalizationsPtBr() : super('pt_BR');
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'O NOVO Melhor App Para\nAcompanhar Animes e Mangás';
@@ -1589,13 +1582,6 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get enableDarkMode => 'Ativar Modo Escuro';
 
   @override
-  String get glassEffect => 'Efeito de vidro';
-
-  @override
-  String get glassEffectDescription =>
-      'Dá um efeito de vidro fosco para o aplicativo';
-
-  @override
   String get coverTheme => 'Usar tema de capa';
 
   @override
@@ -1686,11 +1672,11 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get developersHelpersDesc =>
-      'O esforço dedicado (não pago) do Dartotsu';
+      'O esforço dedicado (não pago) do WeebVerse';
 
   @override
   String get supportMaintainer =>
-      'Quer ajudar o Dartotsu a continuar rolando?\nDoe e faça a diferença ;)';
+      'Quer ajudar o WeebVerse a continuar rolando?\nDoe e faça a diferença ;)';
 
   @override
   String get donationGoal => 'Por enquanto, sem meta de doação';

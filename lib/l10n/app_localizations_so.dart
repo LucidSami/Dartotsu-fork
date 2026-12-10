@@ -9,7 +9,7 @@ class AppLocalizationsSo extends AppLocalizations {
   AppLocalizationsSo([String locale = 'so']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline =>
@@ -733,13 +733,6 @@ class AppLocalizationsSo extends AppLocalizations {
   String get enableDarkMode => 'Fur Habka Madow';
 
   @override
-  String get glassEffect => 'Glass Effect';
-
-  @override
-  String get glassEffectDescription =>
-      'Gives a frosted glass effect to the app';
-
-  @override
   String get coverTheme => 'Use Cover Theme';
 
   @override
@@ -827,11 +820,11 @@ class AppLocalizationsSo extends AppLocalizations {
   String get developersHelpers => 'Developers/Helpers';
 
   @override
-  String get developersHelpersDesc => 'Dartotsu\'s unpaid labours';
+  String get developersHelpersDesc => 'WeebVerse\'s unpaid labours';
 
   @override
   String get supportMaintainer =>
-      'Ma dooneysaa inaad taageerto Maamulaha Dartotsu?\nTixgeli Inaad Deeq Bixiso';
+      'Ma dooneysaa inaad taageerto Maamulaha WeebVerse?\nTixgeli Inaad Deeq Bixiso';
 
   @override
   String get donationGoal => 'Ma jiraan ujeeddo deeq ah hadda';

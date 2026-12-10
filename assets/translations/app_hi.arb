@@ -1,5 +1,5 @@
 {
-    "appName": "Dartotsu",
+    "appName": "WeebVerse",
     "@appName": {},
     "anilist": "AniList",
     "@anilist": {},
@@ -627,16 +627,12 @@
     "@thumbLessSeekBar": {},
     "developersHelpers": "डेवलपर्स/हेल्पर्स",
     "@developersHelpers": {},
-    "glassEffect": "ग्लास प्रभाव",
-    "@glassEffect": {},
     "ltr": "बाएं से दाएं",
     "@ltr": {},
     "coverThemeDescription": "थीम रंग के रूप में मीडिया कवर छवि का उपयोग करें",
     "@coverThemeDescription": {},
     "rtl": "दाएं से बाएं",
     "@rtl": {},
-    "glassEffectDescription": "एप्लिकेशन को ठंढा गिलास प्रभाव देता है",
-    "@glassEffectDescription": {},
     "nextEpisodeRelease": "प्रकरण {episode} में जारी किया जाएगा",
     "@nextEpisodeRelease": {
         "description": "Message showing the next episode info",

@@ -2,12 +2,11 @@ part of 'PrefManager.dart';
 
 class PrefName {
   //theme
-  static const useGlassMode = Pref('useGlassMode', false, PrefLocation.THEME);
-  static const isDarkMode = Pref('isDarkMode', 0, PrefLocation.THEME);
-  static const isOled = Pref('isOled', false, PrefLocation.THEME);
+  static const isDarkMode = Pref('isDarkMode', 1, PrefLocation.THEME);
+  static const isOled = Pref('isOled', true, PrefLocation.THEME);
   static const useMaterialYou =
       Pref('useMaterialYou', false, PrefLocation.THEME);
-  static const theme = Pref('Theme', 'purple', PrefLocation.THEME);
+  static const theme = Pref('Theme', 'saikou', PrefLocation.THEME);
   static const customColor =
       Pref('customColor', 4280391411, PrefLocation.THEME);
   static const useCustomColor =

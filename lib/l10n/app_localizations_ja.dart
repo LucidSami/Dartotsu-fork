@@ -9,7 +9,7 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => '新しいベストアプリ\nアニメ・マンガの追跡';
@@ -721,12 +721,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get enableDarkMode => 'ダークモードを有効にする';
 
   @override
-  String get glassEffect => 'ガラス効果';
-
-  @override
-  String get glassEffectDescription => 'フロストガラス効果をアプリに与える';
-
-  @override
   String get coverTheme => 'カバーテーマを使用する';
 
   @override
@@ -812,10 +806,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get developersHelpers => '開発者/ヘルパー';
 
   @override
-  String get developersHelpersDesc => 'Dartotsuの未払い労働';
+  String get developersHelpersDesc => 'WeebVerseの未払い労働';
 
   @override
-  String get supportMaintainer => 'Dartotsuのメンテナーを支援したいですか？\n寄付を検討してください';
+  String get supportMaintainer => 'WeebVerseのメンテナーを支援したいですか？\n寄付を検討してください';
 
   @override
   String get donationGoal => '現在寄付目標はありません';

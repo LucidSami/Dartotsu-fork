@@ -73,7 +73,7 @@ class HomeScreenDesktopState extends State<HomeScreenDesktop> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!themeNotifier.useGlassMode) _buildBackgroundImage,
+                  _buildBackgroundImage,
                   _buildAvatar,
                   _buildUserInfo,
                   _buildCards,

@@ -56,10 +56,11 @@ extension on AnilistQueries {
   }
 
   Future<Map<String, List<Media>>> _getMangaList({bool force = false}) async {
+    final cacheKey = AnilistQueries.mangaPageCacheKey;
     if (force) {
-      ApiCacheManager.instance.invalidate('anilist_manga_page');
+      ApiCacheManager.instance.invalidatePrefix('anilist_manga_page');
     }
-    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_manga_page');
+    final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(cacheKey);
     Map<String, List<Media>>? cachedMap;
     if (cached != null) {
       try {
@@ -98,7 +99,7 @@ extension on AnilistQueries {
     if (list.values.any((items) => items.isNotEmpty)) {
       try {
         ApiCacheManager.instance.set(
-          'anilist_manga_page',
+          cacheKey,
           MediaMapWrapper(mediaMap: list).toJson(),
           ttl: const Duration(minutes: 15),
         );
@@ -190,7 +191,7 @@ String _queryAnimeList() {
 String _queryMangaList() {
   final mangaLayoutMap = loadData(PrefName.anilistMangaLayout);
   final extra = [
-    'trending: ${_buildQueryString("TRENDING_DESC", "MANGA", perPage: 12, country: "JP", applyIncludeListFilter: false)}',
+    'trending: ${_buildQueryString("TRENDING_DESC", "MANGA", format: "MANGA", perPage: 12, country: "JP", applyIncludeListFilter: false)}',
     'popularManga: ${_buildQueryString("POPULARITY_DESC", "MANGA", perPage: 50, country: "JP")}',
   ];
   final Map<String, List<String>> queryMappings = {

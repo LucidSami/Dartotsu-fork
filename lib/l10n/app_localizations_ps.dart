@@ -9,7 +9,7 @@ class AppLocalizationsPs extends AppLocalizations {
   AppLocalizationsPs([String locale = 'ps']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'لپاره نوی غوره اپلیکیشن\nانیم او منګا تعقیب کول';
@@ -738,13 +738,6 @@ class AppLocalizationsPs extends AppLocalizations {
   String get enableDarkMode => 'تیاره حالت فعال کړئ';
 
   @override
-  String get glassEffect => 'Glass Effect';
-
-  @override
-  String get glassEffectDescription =>
-      'Gives a frosted glass effect to the app';
-
-  @override
   String get coverTheme => 'Use Cover Theme';
 
   @override
@@ -831,11 +824,11 @@ class AppLocalizationsPs extends AppLocalizations {
   String get developersHelpers => 'Developers/Helpers';
 
   @override
-  String get developersHelpersDesc => 'Dartotsu\'s unpaid labours';
+  String get developersHelpersDesc => 'WeebVerse\'s unpaid labours';
 
   @override
   String get supportMaintainer =>
-      'غواړئ د Dartotsu ساتونکي ملاتړ وکړئ؟\nمرسته وکړئ';
+      'غواړئ د WeebVerse ساتونکي ملاتړ وکړئ؟\nمرسته وکړئ';
 
   @override
   String get donationGoal => 'اوسمهال د کومې مرستې موخه نشته';

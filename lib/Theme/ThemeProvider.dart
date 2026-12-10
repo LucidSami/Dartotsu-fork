@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import '../Preferences/PrefManager.dart';
 
 class ThemeNotifier extends ChangeNotifier {
-  bool _isDarkMode = false;
-  bool _isOled = false;
-  String _theme = 'purple';
+  bool _isDarkMode = true;
+  bool _isOled = true;
+  String _theme = 'saikou';
   bool _useMaterialYou = false;
   bool _useCustomColor = false;
-  int _customColor = 4280391411;
-  bool _useGlassMode = false;
+  int _customColor = 0xFFFF007F;
 
   bool get isDarkMode => _isDarkMode;
 
@@ -23,39 +22,33 @@ class ThemeNotifier extends ChangeNotifier {
 
   int get customColor => _customColor;
 
-  bool get useGlassMode => _useGlassMode;
-
   ThemeNotifier() {
     _initialize();
   }
 
   void _initialize() {
-    var darkMode = loadData(PrefName.isDarkMode);
-    bool isDark;
+    final darkMode = loadData(PrefName.isDarkMode);
+    _isOled = loadData(PrefName.isOled);
 
-    if (darkMode == 0) {
-      isDark =
-          WidgetsBinding.instance.window.platformBrightness == Brightness.dark;
+    if (_isOled) {
+      _isDarkMode = true;
+      if (darkMode != 1) {
+        saveData(PrefName.isDarkMode, 1);
+      }
+    } else if (darkMode == 0) {
+      final isDark =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark;
+      _isDarkMode = isDark;
       saveData(PrefName.isDarkMode, isDark ? 1 : 2);
-    } else if (darkMode == 1) {
-      isDark = true;
     } else {
-      isDark = false;
+      _isDarkMode = darkMode == 1;
     }
 
-    _isDarkMode = isDark;
-    _isOled = loadData(PrefName.isOled);
     _theme = loadData(PrefName.theme);
     _useMaterialYou = loadData(PrefName.useMaterialYou);
     _useCustomColor = loadData(PrefName.useCustomColor);
     _customColor = loadData(PrefName.customColor);
-    _useGlassMode = loadData(PrefName.useGlassMode);
-    notifyListeners();
-  }
-
-  Future<void> setGlassEffect(bool useGlassEffect) async {
-    _useGlassMode = useGlassEffect;
-    saveData(PrefName.useGlassMode, useGlassEffect);
     notifyListeners();
   }
 
@@ -63,7 +56,8 @@ class ThemeNotifier extends ChangeNotifier {
     _isDarkMode = isDarkMode;
     saveData(PrefName.isDarkMode, _isDarkMode ? 1 : 2);
     if (!isDarkMode) {
-      setOled(false);
+      _isOled = false;
+      saveData(PrefName.isOled, false);
     }
     notifyListeners();
   }
@@ -72,15 +66,18 @@ class ThemeNotifier extends ChangeNotifier {
     _isOled = isOled;
     saveData(PrefName.isOled, isOled);
     if (isOled) {
-      setDarkMode(true);
+      _isDarkMode = true;
+      saveData(PrefName.isDarkMode, 1);
     }
     notifyListeners();
   }
 
   Future<void> setTheme(String theme) async {
     _theme = theme;
-    useCustomTheme(false);
-    setMaterialYou(false);
+    _useCustomColor = false;
+    _useMaterialYou = false;
+    saveData(PrefName.useCustomColor, false);
+    saveData(PrefName.useMaterialYou, false);
     saveData(PrefName.theme, theme);
     notifyListeners();
   }
@@ -89,8 +86,8 @@ class ThemeNotifier extends ChangeNotifier {
     _useMaterialYou = useMaterialYou;
     saveData(PrefName.useMaterialYou, useMaterialYou);
     if (useMaterialYou) {
-      useCustomTheme(false);
-      setGlassEffect(false);
+      _useCustomColor = false;
+      saveData(PrefName.useCustomColor, false);
     }
     notifyListeners();
   }
@@ -99,7 +96,8 @@ class ThemeNotifier extends ChangeNotifier {
     _useCustomColor = useCustomTheme;
     saveData(PrefName.useCustomColor, useCustomTheme);
     if (useCustomTheme) {
-      setMaterialYou(false);
+      _useMaterialYou = false;
+      saveData(PrefName.useMaterialYou, false);
     }
     notifyListeners();
   }

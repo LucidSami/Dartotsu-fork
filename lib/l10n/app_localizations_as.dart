@@ -9,7 +9,7 @@ class AppLocalizationsAs extends AppLocalizations {
   AppLocalizationsAs([String locale = 'as']) : super(locale);
 
   @override
-  String get appName => 'Dartotsu';
+  String get appName => 'WeebVerse';
 
   @override
   String get appTagline => 'এনিমে আৰু মাংগা ট্ৰেকিংৰ\nবাবে শ্ৰেষ্ঠ নতুন এপ';
@@ -730,12 +730,6 @@ class AppLocalizationsAs extends AppLocalizations {
 
   @override
   String get enableDarkMode => 'ডাৰ্ক মোড সক্ৰিয় কৰক';
-
-  @override
-  String get glassEffect => 'গ্লাছ প্ৰভাৱ';
-
-  @override
-  String get glassEffectDescription => 'এপত কুঁৱলীৰ দৰে গ্লাছৰ প্ৰভাৱ দিয়ে';
 
   @override
   String get coverTheme => 'কভাৰ থীম ব্যৱহাৰ কৰক';

@@ -1,4 +1,3 @@
-import 'package:blurbox/blurbox.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,7 +16,7 @@ import 'Themes/red.dart';
 import 'Themes/saikou.dart';
 
 ThemeData getTheme(ColorScheme? material, ThemeNotifier themeManager) {
-  final isOled = themeManager.isOled;
+  final isOled = themeManager.isOled && themeManager.isDarkMode;
   final theme = themeManager.theme;
   final useMaterial = themeManager.useMaterialYou;
   final useCustomColor = themeManager.useCustomColor;
@@ -53,11 +52,8 @@ ThemeData getTheme(ColorScheme? material, ThemeNotifier themeManager) {
     case 'ocean':
       baseTheme = isDarkMode ? oceanDarkTheme : oceanLightTheme;
       break;
-    /*case AppTheme.monochrome:
-      baseTheme = isDarkMode ? monochromeDarkTheme : monochromeLightTheme;
-      break;*/
     default:
-      baseTheme = isDarkMode ? purpleDarkTheme : purpleLightTheme;
+      baseTheme = isDarkMode ? saikouDarkTheme : saikouLightTheme;
       break;
   }
 
@@ -71,39 +67,35 @@ ThemeData getTheme(ColorScheme? material, ThemeNotifier themeManager) {
         ? getCustomDarkTheme(customColor)
         : getCustomLightTheme(customColor);
   }
+
   ColorScheme scheme = baseTheme.colorScheme;
+  final baseSurface = isOled ? Colors.black : scheme.surface;
 
   scheme = scheme.copyWith(
-    surfaceContainerLow: Color.alphaBlend(
-      scheme.primary.withOpacity(0.03),
-      scheme.surface,
-    ),
-    surfaceContainer: Color.alphaBlend(
-      scheme.primary.withOpacity(0.05),
-      scheme.surface,
-    ),
-    surfaceContainerHigh: Color.alphaBlend(
-      scheme.primary.withOpacity(0.08),
-      scheme.surface,
-    ),
-    surfaceContainerHighest: Color.alphaBlend(
-      scheme.primary.withOpacity(0.11),
-      scheme.surface,
-    ),
+    surface: baseSurface,
+    surfaceContainerLow: isOled
+        ? const Color(0xFF0A080C)
+        : Color.alphaBlend(scheme.primary.withValues(alpha: 0.03), baseSurface),
+    surfaceContainer: isOled
+        ? const Color(0xFF120E14)
+        : Color.alphaBlend(scheme.primary.withValues(alpha: 0.05), baseSurface),
+    surfaceContainerHigh: isOled
+        ? const Color(0xFF1A141D)
+        : Color.alphaBlend(scheme.primary.withValues(alpha: 0.08), baseSurface),
+    surfaceContainerHighest: isOled
+        ? const Color(0xFF241C28)
+        : Color.alphaBlend(scheme.primary.withValues(alpha: 0.11), baseSurface),
   );
 
   baseTheme = baseTheme.copyWith(colorScheme: scheme);
-  var fontFamily = "Poppins";
+  const fontFamily = "Poppins";
   return baseTheme.copyWith(
     scaffoldBackgroundColor: isOled
         ? Colors.black
         : baseTheme.scaffoldBackgroundColor,
-    colorScheme: baseTheme.colorScheme.copyWith(
-      surface: isOled ? Colors.black : baseTheme.colorScheme.surface,
-      surfaceContainerHighest: isOled
-          ? const Color(0xFF222222)
-          : baseTheme.colorScheme.surfaceContainerHighest,
-    ),
+    canvasColor: isOled ? Colors.black : baseTheme.canvasColor,
+    cardColor: isOled ? const Color(0xFF0D0A0E) : baseTheme.cardColor,
+    colorScheme: scheme,
     textTheme: baseTheme.textTheme.copyWith(
       labelLarge: baseTheme.textTheme.labelLarge?.copyWith(
         fontFamily: fontFamily,
@@ -157,15 +149,15 @@ ThemeData getTheme(ColorScheme? material, ThemeNotifier themeManager) {
 Widget themeDropdown(BuildContext context) {
   final themeNotifier = Provider.of<ThemeNotifier>(context);
   final themeOptions = [
-    'blue',
-    'green',
-    'purple',
-    'pink',
-    'oriax',
     'saikou',
     'red',
-    'lavender',
+    'pink',
+    'purple',
+    'blue',
     'ocean',
+    'lavender',
+    'green',
+    'oriax',
   ];
   return buildDropdownMenu(
     padding: const EdgeInsets.symmetric(vertical: 12.0),
@@ -180,47 +172,23 @@ Widget themeDropdown(BuildContext context) {
 Widget ThemedWidget({
   required BuildContext context,
   required Widget materialWidget,
-  Widget? glassWidget,
 }) {
-  var themeManager = Provider.of<ThemeNotifier>(context);
-  final isGlassMode = themeManager.useGlassMode;
-
-  return isGlassMode ? glassWidget ?? materialWidget : materialWidget;
+  return materialWidget;
 }
 
 Widget ThemedContainer({
   required BuildContext context,
   required Widget child,
   Color? color,
-  Widget? glassWidget,
   Border? border,
   BorderRadiusGeometry? borderRadius,
   EdgeInsetsGeometry? padding,
   AlignmentGeometry? alignment,
   EdgeInsetsGeometry? margin,
 }) {
-  final themeManager = Provider.of<ThemeNotifier>(context, listen: false);
-  final isGlassMode = themeManager.useGlassMode;
   final theme = Theme.of(context).colorScheme;
-
   final effectiveBorderRadius = borderRadius ?? BorderRadius.circular(64);
   final effectivePadding = padding ?? const EdgeInsets.all(8);
-
-  if (isGlassMode) {
-    return BlurBox(
-      margin: margin,
-      blur: 6.0, // Reduced from 12.0 for performance
-      alignment: alignment,
-      padding: effectivePadding,
-      color: color ?? theme.surfaceContainerLow.withOpacity(0.2),
-      border:
-          border ??
-          Border.all(color: theme.onSurface.withOpacity(0.2), width: 0.5),
-      borderRadius: effectiveBorderRadius,
-      // Removed expensive boxShadow for glass theme performance
-      child: Material(color: Colors.transparent, child: glassWidget ?? child),
-    );
-  }
 
   return Container(
     padding: effectivePadding,
@@ -230,11 +198,11 @@ Widget ThemedContainer({
       color: color ?? Theme.of(context).cardColor,
       border:
           border ??
-          Border.all(color: theme.onSurface.withOpacity(0.6), width: 0.5),
+          Border.all(color: theme.onSurface.withValues(alpha: 0.6), width: 0.5),
       borderRadius: effectiveBorderRadius,
       boxShadow: [
         BoxShadow(
-          color: theme.shadow.withOpacity(0.1),
+          color: theme.shadow.withValues(alpha: 0.1),
           blurRadius: 20,
           offset: const Offset(0, 6),
         ),

@@ -44,17 +44,29 @@ class _SearchFilterState extends State<SearchFilter> {
   @override
   void initState() {
     super.initState();
-    searchResults = widget.searchResults;
-    source.value = searchResults.source;
-    format.value = searchResults.format;
-    status.value = searchResults.status;
-    filter.value = searchResults.sort;
-    country.value = searchResults.countryOfOrigin;
-    season.value = searchResults.season;
-    seasonYear.value = searchResults.seasonYear;
-    startYear.value = searchResults.startYear;
-    tags.value = searchResults.tags;
-    genres.value = searchResults.genres;
+    _syncFromSearchResults(widget.searchResults);
+  }
+
+  @override
+  void didUpdateWidget(covariant SearchFilter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searchResults != widget.searchResults) {
+      _syncFromSearchResults(widget.searchResults);
+    }
+  }
+
+  void _syncFromSearchResults(SearchResults sr) {
+    searchResults = sr;
+    source.value = sr.source;
+    format.value = sr.format;
+    status.value = sr.status;
+    filter.value = sr.sort;
+    country.value = sr.countryOfOrigin;
+    season.value = sr.season;
+    seasonYear.value = sr.seasonYear;
+    startYear.value = sr.startYear;
+    tags.value = sr.tags != null ? List<String>.from(sr.tags!) : null;
+    genres.value = sr.genres != null ? List<String>.from(sr.genres!) : null;
   }
 
   @override
@@ -62,7 +74,10 @@ class _SearchFilterState extends State<SearchFilter> {
       animeAndMangaFilter(context, widget.type);
 
   void reset() {
-    searchResults = SearchResults(search: searchResults.search);
+    searchResults = SearchResults(
+      type: widget.type,
+      search: searchResults.search,
+    );
     source.value = null;
     format.value = null;
     status.value = null;
@@ -94,6 +109,7 @@ class _SearchFilterState extends State<SearchFilter> {
   Widget animeAndMangaFilter(BuildContext context, SearchType mediaType) {
     return ElevatedButton.icon(
       onPressed: () {
+        _syncFromSearchResults(widget.searchResults);
         showCustomBottomDialog(
           context,
           CustomBottomDialog(

@@ -72,7 +72,7 @@ class HomeScreenMobileState extends State<HomeScreenMobile> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!context.useGlassMode) _buildBackgroundImage,
+                  _buildBackgroundImage,
                   _buildAvatar,
                   _buildUserInfo,
                   _buildCards,

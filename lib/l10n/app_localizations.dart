@@ -182,7 +182,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
-  /// **'Dartotsu'**
+  /// **'WeebVerse'**
   String get appName;
 
   /// No description provided for @appTagline.
@@ -1421,18 +1421,6 @@ abstract class AppLocalizations {
   /// **'Enable Dark Mode'**
   String get enableDarkMode;
 
-  /// No description provided for @glassEffect.
-  ///
-  /// In en, this message translates to:
-  /// **'Glass Effect'**
-  String get glassEffect;
-
-  /// No description provided for @glassEffectDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Gives a frosted glass effect to the app'**
-  String get glassEffectDescription;
-
   /// No description provided for @coverTheme.
   ///
   /// In en, this message translates to:
@@ -1604,13 +1592,13 @@ abstract class AppLocalizations {
   /// No description provided for @developersHelpersDesc.
   ///
   /// In en, this message translates to:
-  /// **'Dartotsu\'s unpaid labours'**
+  /// **'WeebVerse\'s unpaid labours'**
   String get developersHelpersDesc;
 
   /// No description provided for @supportMaintainer.
   ///
   /// In en, this message translates to:
-  /// **'Want to support Dartotsu\'s Maintainer?\nConsider Donating'**
+  /// **'Want to support WeebVerse\'s Maintainer?\nConsider Donating'**
   String get supportMaintainer;
 
   /// No description provided for @donationGoal.

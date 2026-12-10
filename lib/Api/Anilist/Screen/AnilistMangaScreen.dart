@@ -13,6 +13,7 @@ import '../../../Services/ApiCacheManager.dart';
 import '../../../Services/Screens/BaseMangaScreen.dart';
 import '../../../Theme/LanguageSwitcher.dart';
 import '../Anilist.dart';
+import '../AnilistQueries.dart';
 
 class AnilistMangaScreen extends BaseMangaScreen {
   final AnilistController Anilist;
@@ -24,6 +25,7 @@ class AnilistMangaScreen extends BaseMangaScreen {
   var popularNovel = Rxn<List<Media>>();
   var topRatedManga = Rxn<List<Media>>();
   var mostFavManga = Rxn<List<Media>>();
+  int _trendingRequestId = 0;
 
   Future<void> getUserId() async {
     if (Anilist.userid != null && Anilist.userid! > 0) return;
@@ -43,11 +45,14 @@ class AnilistMangaScreen extends BaseMangaScreen {
 
   @override
   Future<void> loadAll({bool force = false}) async {
+    _trendingRequestId++;
+    selectedTrendingType.value = 'MANGA';
+    final cacheKey = AnilistQueries.mangaPageCacheKey;
     if (force) {
-      ApiCacheManager.instance.invalidate('anilist_manga_page');
+      ApiCacheManager.instance.invalidatePrefix('anilist_manga_page');
     }
     if (!force && (mangaPopular.value == null || mangaPopular.value!.isEmpty)) {
-      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('anilist_manga_page');
+      final cached = ApiCacheManager.instance.get<Map<String, dynamic>>(cacheKey);
       if (cached != null) {
         try {
           final cachedMap = MediaMapWrapper.fromJson(cached).mediaMap;
@@ -127,22 +132,28 @@ class AnilistMangaScreen extends BaseMangaScreen {
 
   @override
   Future<void> loadTrending(String type) async {
+    selectedTrendingType.value = type;
+    final requestId = ++_trendingRequestId;
     trending.value = null;
     try {
       final country = type == 'MANHWA' ? 'KR' : 'JP';
-      final format = type == 'NOVEL' ? 'NOVEL' : null;
+      final format = type == 'NOVEL'
+          ? 'NOVEL'
+          : (type == 'MANGA' ? 'MANGA' : null);
       final trendingRes = await Anilist.query!.search(
         SearchResults(
           type: SearchType.MANGA,
           countryOfOrigin: country,
           format: format,
-          perPage: 50,
+          perPage: 12,
           sort: Anilist.sortBy[2],
           hdCover: true,
         ),
       );
+      if (requestId != _trendingRequestId) return;
       trending.value = trendingRes?.results ?? [];
     } catch (_) {
+      if (requestId != _trendingRequestId) return;
       trending.value = [];
     }
   }

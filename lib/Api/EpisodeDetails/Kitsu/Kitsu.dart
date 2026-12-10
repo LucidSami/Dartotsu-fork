@@ -7,13 +7,13 @@ import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 
 class Kitsu {
   static const Map<String, String> _headers = {
-    'User-Agent': 'Mozilla/5.0 (Dartotsu; Linux x86_64)',
+    'User-Agent': 'Mozilla/5.0 (WeebVerse; Linux x86_64)',
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   };
 
   static const Map<String, String> _restHeaders = {
-    'User-Agent': 'Mozilla/5.0 (Dartotsu; Linux x86_64)',
+    'User-Agent': 'Mozilla/5.0 (WeebVerse; Linux x86_64)',
     'Accept': 'application/vnd.api+json',
   };
 

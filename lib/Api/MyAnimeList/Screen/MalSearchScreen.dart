@@ -21,21 +21,35 @@ class MalSearchScreen extends BaseSearchScreen {
   ];
 
   var searchResult = Rxn<List<Object>?>();
+  int _searchRequestId = 0;
 
   @override
   Future<void> search() async {
+    final requestId = ++_searchRequestId;
     showHistory.value = false;
     searchResult.value = null;
     canLoadMore.value = true;
     loadMore.value = true;
     searchResults.value = searchResults.value..page = 1;
-    var res = await Mal.query?.search(searchResults.value);
-    if (res != null) {
-      searchResults.value = res;
-      canLoadMore.value = res.hasNextPage ?? false;
-      loadMore.value = res.hasNextPage ?? false;
+    try {
+      final res = await Mal.query?.search(searchResults.value);
+      if (requestId != _searchRequestId) return;
+      if (res != null) {
+        searchResults.value = res;
+        canLoadMore.value = res.hasNextPage ?? false;
+        loadMore.value = res.hasNextPage ?? false;
+        searchResult.value = results(res) ?? [];
+      } else {
+        canLoadMore.value = false;
+        loadMore.value = true;
+        searchResult.value = [];
+      }
+    } catch (_) {
+      if (requestId != _searchRequestId) return;
+      canLoadMore.value = false;
+      loadMore.value = true;
+      searchResult.value = [];
     }
-    searchResult.value = results(res) ?? [];
   }
 
   List<Object>? results(SearchResults? res) {
@@ -49,27 +63,53 @@ class MalSearchScreen extends BaseSearchScreen {
   }
 
   void resetData() {
+    _searchRequestId++;
     searchResult.value = null;
   }
 
   @override
   Future<void>? loadNextPage() async {
-    final nextPage = (searchResults.value.page ?? 1) + 1;
+    final requestId = _searchRequestId;
+    final previousPage = searchResults.value.page ?? 1;
+    final nextPage = previousPage + 1;
     final currentSearch = searchResults.value;
     currentSearch.page = nextPage;
-    var res = await Mal.query?.search(currentSearch);
-    if (res != null) {
-      searchResults.value = res;
-      final newItems = results(res) ?? [];
-      if (newItems.isNotEmpty) {
-        searchResult.value = [...searchResult.value ?? [], ...newItems];
+    try {
+      final res = await Mal.query?.search(currentSearch);
+      if (requestId != _searchRequestId) return;
+      if (res != null) {
+        searchResults.value = res;
+        final existing = searchResult.value ?? [];
+        final newItems = results(res) ?? [];
+        if (newItems.isNotEmpty) {
+          final existingMediaIds = existing
+              .whereType<Media>()
+              .map((m) => m.id)
+              .toSet();
+          final unique = newItems.where((item) {
+            if (item is Media) {
+              return !existingMediaIds.contains(item.id);
+            }
+            return true;
+          }).toList();
+          if (unique.isNotEmpty) {
+            searchResult.value = [...existing, ...unique];
+          }
+        }
+        canLoadMore.value = res.hasNextPage ?? false;
+      } else {
+        searchResults.value.page = previousPage;
+        canLoadMore.value = true;
       }
-      canLoadMore.value = res.hasNextPage ?? false;
-    } else {
-      searchResults.value.page = nextPage - 1;
-      canLoadMore.value = true;
+    } catch (_) {
+      if (requestId == _searchRequestId) {
+        searchResults.value.page = previousPage;
+      }
+    } finally {
+      if (requestId == _searchRequestId) {
+        loadMore.value = true;
+      }
     }
-    loadMore.value = true;
   }
 
   @override

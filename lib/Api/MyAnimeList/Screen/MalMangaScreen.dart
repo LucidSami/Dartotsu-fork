@@ -23,6 +23,7 @@ class MalMangaScreen extends BaseMangaScreen {
   var popularNovel = Rxn<List<Media>>();
   var topRatedManga = Rxn<List<Media>>();
   var mostFavManga = Rxn<List<Media>>();
+  int _trendingRequestId = 0;
 
   Future<void> getUserId() async {
     if (Mal.token.isEmpty) {
@@ -44,7 +45,12 @@ class MalMangaScreen extends BaseMangaScreen {
 
   @override
   Future<void> loadAll({bool force = false}) async {
-    if (mangaPopular.value == null || mangaPopular.value!.isEmpty) {
+    _trendingRequestId++;
+    selectedTrendingType.value = 'MANGA';
+    if (force) {
+      ApiCacheManager.instance.invalidatePrefix('mal_manga_page');
+    }
+    if (!force && (mangaPopular.value == null || mangaPopular.value!.isEmpty)) {
       final cached = ApiCacheManager.instance.get<Map<String, dynamic>>('mal_manga_page');
       if (cached != null) {
         try {
@@ -127,12 +133,24 @@ class MalMangaScreen extends BaseMangaScreen {
   }
 
   @override
-  void loadTrending(String type) async {
-    this.trending.value = null;
-    if (type == "NOVEL") type = "NOVELS";
-    var trending = await (Mal.query as MalQueries?)!
-        .getTrending(season: type.toLowerCase());
-    this.trending.value = trending;
+  Future<void> loadTrending(String type) async {
+    selectedTrendingType.value = type;
+    final requestId = ++_trendingRequestId;
+    trending.value = null;
+    try {
+      final queryType = type == 'NOVEL' ? 'NOVELS' : type;
+      final malQuery = Mal.query as MalQueries?;
+      if (malQuery == null) {
+        if (requestId == _trendingRequestId) trending.value = [];
+        return;
+      }
+      final res = await malQuery.getTrending(season: queryType.toLowerCase());
+      if (requestId != _trendingRequestId) return;
+      trending.value = res;
+    } catch (_) {
+      if (requestId != _trendingRequestId) return;
+      trending.value = [];
+    }
   }
 
   @override

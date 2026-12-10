@@ -3,7 +3,6 @@ import 'package:dartotsu/Screens/Settings/SettingsAccountScreen.dart';
 import 'package:dartotsu/Screens/Settings/SettingsAddonScreen.dart';
 import 'package:dartotsu/Screens/Settings/SettingsThemeScreen.dart';
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../Adaptor/Settings/SettingsAdaptor.dart';
 import '../../DataClass/Setting.dart';
@@ -113,13 +112,15 @@ class SettingsScreenState extends BaseSettingsScreen {
     loadVersion();
   }
 
-  String appVersion = '';
+  String appVersion = 'v1.00 LTS';
 
   Future<void> loadVersion() async {
-    PackageInfo packageInfo = await PackageInfo.fromPlatform();
-    var hash = await loadEnv("hash");
+    final hash = (await loadEnv("hash"))?.trim() ?? '';
+    if (!mounted) return;
     setState(() {
-      appVersion = '${packageInfo.version}+$hash';
+      appVersion = (hash.isNotEmpty && hash != 'null')
+          ? 'v1.00 LTS ($hash)'
+          : 'v1.00 LTS';
     });
   }
 
@@ -127,7 +128,7 @@ class SettingsScreenState extends BaseSettingsScreen {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24.0),
       child: Text(
-        'Version $appVersion',
+        'WeebVerse $appVersion',
         textAlign: TextAlign.center,
         style: const TextStyle(
           fontFamily: 'Poppins',

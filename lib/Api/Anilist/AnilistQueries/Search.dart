@@ -1,5 +1,64 @@
 part of '../AnilistQueries.dart';
 
+String escapeGraphQlString(String input) {
+  return input
+      .replaceAll('\\', r'\\')
+      .replaceAll('"', r'\"')
+      .replaceAll('\n', r'\n')
+      .replaceAll('\r', '');
+}
+
+Map<String, dynamic> buildAnilistSearchVariables(
+  SearchResults searchResults, {
+  required bool adultOnly,
+}) {
+  final trimmedSearch = searchResults.search?.trim();
+  final hasSearch = trimmedSearch != null && trimmedSearch.isNotEmpty;
+  final effectiveSort =
+      searchResults.sort ??
+      (hasSearch ? const ["SEARCH_MATCH", "POPULARITY_DESC"] : null);
+
+  return {
+    "type": searchResults.type.name.toUpperCase(),
+    if (searchResults.isAdult == true) "isAdult": searchResults.isAdult,
+    if (adultOnly) "isAdult": true,
+    if (searchResults.onList != null) "onList": searchResults.onList,
+    if (searchResults.page != null) "page": searchResults.page,
+    if (searchResults.id != null) "id": searchResults.id,
+    if (searchResults.type.name == "ANIME" && searchResults.seasonYear != null)
+      "seasonYear": searchResults.seasonYear,
+    if (searchResults.type.name == "MANGA" && searchResults.startYear != null)
+      "yearGreater": searchResults.startYear! * 10000,
+    if (searchResults.type.name == "MANGA" && searchResults.startYear != null)
+      "yearLesser": (searchResults.startYear! + 1) * 10000,
+    if (searchResults.season != null) "season": searchResults.season,
+    if (hasSearch) "search": trimmedSearch,
+    if (searchResults.source != null)
+      "source": searchResults.source?.replaceAll(" ", "_"),
+    "sort": ?effectiveSort,
+    if (searchResults.status != null)
+      "status": searchResults.status?.replaceAll(" ", "_"),
+    if (searchResults.format != null)
+      "format": searchResults.format?.replaceAll(" ", "_"),
+    if (searchResults.countryOfOrigin != null)
+      "countryOfOrigin": searchResults.countryOfOrigin,
+    if (searchResults.genres != null && searchResults.genres!.isNotEmpty)
+      "genres": searchResults.genres,
+    if (searchResults.excludedGenres != null &&
+        searchResults.excludedGenres!.isNotEmpty)
+      "excludedGenres": searchResults.excludedGenres
+          ?.map((g) => g.replaceAll("Not ", ""))
+          .toList(),
+    if (searchResults.tags != null && searchResults.tags?.isNotEmpty == true)
+      "tags": searchResults.tags,
+    if (searchResults.excludedTags != null &&
+        searchResults.excludedTags?.isNotEmpty == true)
+      "excludedTags": searchResults.excludedTags
+          ?.map((t) => t.replaceAll("Not ", ""))
+          .toList(),
+  };
+}
+
 extension on AnilistQueries {
   Future<SearchResults?> _search(SearchResults? searchResults) async {
     if (searchResults == null) return null;
@@ -22,47 +81,11 @@ extension on AnilistQueries {
 
   Future<SearchResults?> _searchMediaResults(
       SearchResults searchResults) async {
-    var adultOnly = loadData(PrefName.adultOnly);
-    final Map<String, dynamic> variables = {
-      "type": searchResults.type.name.toUpperCase(),
-      if (searchResults.isAdult == true) "isAdult": searchResults.isAdult,
-      if (adultOnly) "isAdult": true,
-      if (searchResults.onList != null) "onList": searchResults.onList,
-      if (searchResults.page != null) "page": searchResults.page,
-      if (searchResults.id != null) "id": searchResults.id,
-      if (searchResults.type.name == "ANIME" &&
-          searchResults.seasonYear != null)
-        "seasonYear": searchResults.seasonYear,
-      if (searchResults.type.name == "MANGA" && searchResults.startYear != null)
-        "yearGreater": searchResults.startYear! * 10000,
-      if (searchResults.type.name == "MANGA" && searchResults.startYear != null)
-        "yearLesser": (searchResults.startYear! + 1) * 10000,
-      if (searchResults.season != null) "season": searchResults.season,
-      if (searchResults.search != null) "search": searchResults.search,
-      if (searchResults.source != null)
-        "source": searchResults.source?.replaceAll(" ", "_"),
-      if (searchResults.sort != null) "sort": searchResults.sort,
-      if (searchResults.status != null)
-        "status": searchResults.status?.replaceAll(" ", "_"),
-      if (searchResults.format != null)
-        "format": searchResults.format?.replaceAll(" ", "_"),
-      if (searchResults.countryOfOrigin != null)
-        "countryOfOrigin": searchResults.countryOfOrigin,
-      if (searchResults.genres != null && searchResults.genres!.isNotEmpty)
-        "genres": searchResults.genres,
-      if (searchResults.excludedGenres != null &&
-          searchResults.excludedGenres!.isNotEmpty)
-        "excludedGenres": searchResults.excludedGenres
-            ?.map((g) => g.replaceAll("Not ", ""))
-            .toList(),
-      if (searchResults.tags != null && searchResults.tags?.isNotEmpty == true)
-        "tags": searchResults.tags,
-      if (searchResults.excludedTags != null &&
-          searchResults.excludedTags?.isNotEmpty == true)
-        "excludedTags": searchResults.excludedTags
-            ?.map((t) => t.replaceAll("Not ", ""))
-            .toList(),
-    };
+    final adultOnly = loadData(PrefName.adultOnly) == true;
+    final variables = buildAnilistSearchVariables(
+      searchResults,
+      adultOnly: adultOnly,
+    );
     final response = (await executeQuery<PageResponse>(
       _querySearch(searchResults.perPage),
       variables: jsonEncode(variables),
@@ -216,11 +239,12 @@ extension on AnilistQueries {
     required List<dynamic> Function(Page?) processResponse,
     required Function(SearchResults, List<dynamic>) updateSearchResults,
   }) async {
+    final escapedQuery = escapeGraphQlString((searchResults.search ?? '').trim());
     final response = (await executeQuery<PageResponse>("""
       {
         Page(page: ${searchResults.page ?? 1}, perPage: ${searchResults.perPage ?? 50}) {
           $_standardPageInformation
-          $queryType(search: "${searchResults.search ?? ''}") {
+          $queryType(search: "$escapedQuery") {
             ${buildFields()}
           }
         }

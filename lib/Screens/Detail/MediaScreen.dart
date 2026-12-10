@@ -148,70 +148,8 @@ class MediaInfoPageState extends State<MediaInfoPage> {
     setState(() {});
   }
 
-  Widget _buildBackground(
-    ThemeNotifier themeNotifier,
-    MediaService service,
-    BuildContext context,
-  ) {
-    if (!themeNotifier.useGlassMode) return const SizedBox.shrink();
-    var theme = Theme.of(context).colorScheme;
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 4.0, sigmaY: 2.0, tileMode: TileMode.decal),
-                child: Opacity(
-                  opacity: 0.8,
-                  child: Obx(() {
-                    final bg = service.data.bg.value;
-
-                    return cachedNetworkImage(
-                      imageUrl:
-                          mediaData.banner ??
-                          mediaData.cover ??
-                          (bg.isNotEmpty
-                              ? bg
-                              : 'https://wallpapercat.com/download/1198914'),
-                      fit: BoxFit.cover,
-                    );
-                  }),
-                ),
-              ),
-            ),
-          ),
-          // Gradient overlay at the bottom 75%
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: 0.85,
-                widthFactor: 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, theme.surface],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final themeNotifier = Provider.of<ThemeNotifier>(context);
-    final service = MediaService.serviceForMedia(
-      mediaData,
-      context.currentService(),
-    );
     return Theme(
       data: customTheme ?? Theme.of(context),
       child: AnimatedContainer(
@@ -222,7 +160,6 @@ class MediaInfoPageState extends State<MediaInfoPage> {
           builder: (context) => Scaffold(
             body: Stack(
               children: [
-                _buildBackground(themeNotifier, service, context),
                 RefreshIndicator(
                   onRefresh: () async {
                     final refreshed = await _viewModel.getMediaDetails(
@@ -446,34 +383,32 @@ class MediaInfoPageState extends State<MediaInfoPage> {
       height: 384 + (0.statusBar() * 2),
       child: Stack(
         children: [
-          if (!themeNotifier.useGlassMode) ...[
-            GestureDetector(
-              onTap: () => _showImagePreview(
-                mediaData.banner ?? mediaData.cover,
-              ),
-              child: Stack(
-                children: [
-                  cachedNetworkImage(
-                    imageUrl: mediaData.banner ?? mediaData.cover ?? '',
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: 384 + (0.statusBar() * 2),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    height: 384 + (0.statusBar() * 2),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: gradientColors,
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
+          GestureDetector(
+            onTap: () => _showImagePreview(
+              mediaData.banner ?? mediaData.cover,
+            ),
+            child: Stack(
+              children: [
+                cachedNetworkImage(
+                  imageUrl: mediaData.banner ?? mediaData.cover ?? '',
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: 384 + (0.statusBar() * 2),
+                ),
+                Container(
+                  width: double.infinity,
+                  height: 384 + (0.statusBar() * 2),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: gradientColors,
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
           _buildCloseButton(theme),
           Padding(
             padding: EdgeInsets.only(

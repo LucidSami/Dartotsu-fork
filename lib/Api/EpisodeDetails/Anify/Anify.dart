@@ -8,7 +8,7 @@ import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
 class Anify {
   static const String _baseUrl = 'https://api.ani.zip/mappings';
   static const Map<String, String> _headers = {
-    'User-Agent': 'Mozilla/5.0 (Dartotsu; Linux x86_64)',
+    'User-Agent': 'Mozilla/5.0 (WeebVerse; Linux x86_64)',
     'Accept': 'application/json',
   };
 

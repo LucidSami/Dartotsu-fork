@@ -80,9 +80,9 @@ jobs:
       - name: Build Android Split-ABI Release APKs
         run: |
           flutter build apk --release --split-per-abi --split-debug-info=build/app/outputs/symbols
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Dartotsu-Android-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk Dartotsu-Android-armeabi-v7a.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk Dartotsu-Android-x86_64.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WeebVerse-Android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WeebVerse-Android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WeebVerse-Android-x86_64.apk
           python3 - <<'PY'
           import zipfile
           required = [
@@ -94,24 +94,24 @@ jobs:
               "assets/flutter_assets/assets/runtime/ireaderAndroid-plugin.apk",
               "assets/flutter_assets/assets/runtime/tsundokuAndroid-plugin.apk",
           ]
-          with zipfile.ZipFile("Dartotsu-Android-arm64-v8a.apk") as zf:
+          with zipfile.ZipFile("WeebVerse-Android-arm64-v8a.apk") as zf:
               names = set(zf.namelist())
           missing = [item for item in required if item not in names]
           if missing:
               raise SystemExit(f"Missing required entries in ARM64 APK: {missing}")
-          print("Verified all required native libs and runtime APKs in Dartotsu-Android-arm64-v8a.apk")
+          print("Verified all required native libs and runtime APKs in WeebVerse-Android-arm64-v8a.apk")
           PY
 
       - name: Build Android Universal Release APK
         run: |
           flutter build apk --release --split-debug-info=build/app/outputs/symbols
-          cp build/app/outputs/flutter-apk/app-release.apk Dartotsu-Android-universal.apk
+          cp build/app/outputs/flutter-apk/app-release.apk WeebVerse-Android-universal.apk
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Dartotsu-Android-APKs
-          path: Dartotsu-Android-*.apk
+          name: WeebVerse-Android-APKs
+          path: WeebVerse-Android-*.apk
           if-no-files-found: error
 
   # ==========================================
@@ -191,19 +191,19 @@ jobs:
           fi
           rc=0
           ABS_BUNDLE_DIR="$(cd "$BUNDLE_DIR" && pwd)"
-          (cd /tmp && env -u LD_LIBRARY_PATH LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 8 xvfb-run -a "$ABS_BUNDLE_DIR/dartotsu" > /tmp/dartotsu-smoke.log 2>&1) || rc=$?
-          cat /tmp/dartotsu-smoke.log || true
-          if [ "$rc" -ne 124 ] || grep -qE "Unable to spawn|ERROR \*\*:|error while loading shared libraries|Segmentation fault|Unhandled Exception" /tmp/dartotsu-smoke.log; then
+          (cd /tmp && env -u LD_LIBRARY_PATH LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 timeout 8 xvfb-run -a "$ABS_BUNDLE_DIR/weebverse" > /tmp/weebverse-smoke.log 2>&1) || rc=$?
+          cat /tmp/weebverse-smoke.log || true
+          if [ "$rc" -ne 124 ] || grep -qE "Unable to spawn|ERROR \*\*:|error while loading shared libraries|Segmentation fault|Unhandled Exception" /tmp/weebverse-smoke.log; then
             echo "Linux launch smoke test failed (exit code $rc)" >&2
             exit 1
           fi
-          tar -czvf Dartotsu-Linux-x64.tar.gz -C "$BUNDLE_DIR" .
+          tar -czvf WeebVerse-Linux-x64.tar.gz -C "$BUNDLE_DIR" .
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dartotsu-Linux-x64
-          path: Dartotsu-Linux-x64.tar.gz
+          name: WeebVerse-Linux-x64
+          path: WeebVerse-Linux-x64.tar.gz
           if-no-files-found: error
 
   # ==========================================
@@ -264,7 +264,7 @@ jobs:
           } elseif (Test-Path "build\windows\runner\Release") {
               $releaseDir = "build\windows\runner\Release"
           } else {
-              $found = Get-ChildItem -Path "build\windows" -Filter "dartotsu.exe" -Recurse | Select-Object -First 1
+              $found = Get-ChildItem -Path "build\windows" -Filter "weebverse.exe" -Recurse | Select-Object -First 1
               if ($found) {
                   $releaseDir = $found.DirectoryName
               }
@@ -289,14 +289,14 @@ jobs:
                       }
                   }
               }
-              foreach ($req in @("dartotsu.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets")) {
+              foreach ($req in @("weebverse.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets")) {
                   $reqPath = Join-Path $releaseDir $req
                   if (-not (Test-Path $reqPath)) {
                       Write-Error "Missing required Windows bundle file: $reqPath"
                       exit 1
                   }
               }
-              Compress-Archive -Path "$releaseDir\*" -DestinationPath Dartotsu-Windows-x64.zip -Force
+              Compress-Archive -Path "$releaseDir\*" -DestinationPath WeebVerse-Windows-x64.zip -Force
           } else {
               Write-Error "Could not find Windows Release directory"
               exit 1
@@ -305,8 +305,8 @@ jobs:
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dartotsu-Windows-x64
-          path: Dartotsu-Windows-x64.zip
+          name: WeebVerse-Windows-x64
+          path: WeebVerse-Windows-x64.zip
           if-no-files-found: error
 
   # ==========================================
@@ -396,14 +396,14 @@ jobs:
           mkdir -p dist-ios/Payload
           ditto build/ios/iphoneos/Runner.app dist-ios/Payload/Runner.app
           cd dist-ios
-          zip -qry ../Dartotsu-iOS-unsigned.ipa Payload
+          zip -qry ../WeebVerse-iOS-unsigned.ipa Payload
           cd ..
 
       - name: Upload iOS Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dartotsu-iOS-unsigned
-          path: Dartotsu-iOS-unsigned.ipa
+          name: WeebVerse-iOS-unsigned
+          path: WeebVerse-iOS-unsigned.ipa
           if-no-files-found: error
 
   # ==========================================
@@ -490,18 +490,18 @@ jobs:
           mkdir -p dmg_staging
           ditto "$APP_PATH" "dmg_staging/$(basename "$APP_PATH")"
           ln -s /Applications dmg_staging/Applications
-          if hdiutil create -volname "Dartotsu" -srcfolder dmg_staging -ov -format UDZO Dartotsu-macOS-universal.dmg; then
-            echo "Created Dartotsu-macOS-universal.dmg"
+          if hdiutil create -volname "WeebVerse" -srcfolder dmg_staging -ov -format UDZO WeebVerse-macOS-universal.dmg; then
+            echo "Created WeebVerse-macOS-universal.dmg"
           else
-            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Dartotsu-macOS-universal.zip
+            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" WeebVerse-macOS-universal.zip
           fi
           rm -rf dmg_staging
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dartotsu-macOS-universal
-          path: Dartotsu-macOS-universal.*
+          name: WeebVerse-macOS-universal
+          path: WeebVerse-macOS-universal.*
           if-no-files-found: error
 
   # ==========================================
