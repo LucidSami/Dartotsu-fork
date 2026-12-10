@@ -1,130 +1,126 @@
-<div align="right">
-  <details>
-    <summary>🌐</summary>
-    <div>
-      <div align="center">
-        <a href="#">العربية</a>
-        | <a href="#">Deutsch</a>
-        | <a href="#">English</a>
-        | <a href="#">Español</a>
-        | <a href="#">Français</a>
-        | <a href="#">हिन्दी</a>
-        | <a href="#">Bahasa Indonesia</a>
-        | <a href="#">Italiano</a>
-        | <a href="#">日本語</a>
-        | <a href="#">한국어</a>
-        | <a href="#">Português</a>
-        | <a href="#">Русский</a>
-        | <a href="#">ไทย</a>
-        | <a href="#">Türkçe</a>
-        | <a href="#">Tiếng Việt</a>
-        | <a href="#">简体中文</a>
-      </div>
-    </div>
-  </details>
+<div align="center">
+
+<img src="assets/images/logo.png" alt="WeebVerse Logo" width="140" />
+
+# WeebVerse
+
+**Anime • Manga • Light Novels — v1.00 LTS**
+
+<p>
+  <img src="https://img.shields.io/badge/version-v1.00%20LTS-FF007F?style=for-the-badge&labelColor=000000" alt="Version v1.00 LTS" />
+  <img src="https://img.shields.io/badge/package-com.weebverse.app-FF1744?style=for-the-badge&labelColor=000000" alt="Package ID" />
+  <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20iOS-FF007F?style=for-the-badge&labelColor=000000" alt="Supported Platforms" />
+  <a href="https://github.com/LucidSami/Dartotsu-fork/releases"><img src="https://img.shields.io/github/v/release/LucidSami/Dartotsu-fork?style=for-the-badge&label=Releases&labelColor=000000&color=FF1744" alt="GitHub Releases" /></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-UPL-FF5DAE?style=for-the-badge&labelColor=000000" alt="License UPL" /></a>
+</p>
+
 </div>
 
-<p align="center">
-   <img src="https://files.catbox.moe/mdn05t.png" alt="Dartotsu Banner" width="100%">
-</p>
-
-<p align="center">
-   <img src="https://img.shields.io/badge/platforms-android_windows_linux-06599d?style=for-the-badge&labelColor=00ffff&color=0d1117"/>
-   <a href="https://github.com/LucidSami/Dartotsu-fork/releases"><img src="https://img.shields.io/github/v/release/LucidSami/Dartotsu-fork?style=for-the-badge&logoColor=168b94&label=Latest%20Release&labelColor=00ffff&color=0d1117"></a>
-   <img src="https://img.shields.io/badge/license-UPL-green?style=for-the-badge&labelColor=00ffff&color=0d1117"/>
-   <img src="https://img.shields.io/badge/status-active-success?style=for-the-badge&labelColor=00ffff&color=0d1117"/>
-</p>
-
-# Dartotsu Fork
-
-A modern, high-performance hybrid tracking client built in Flutter for **AniList**, **MyAnimeList (MAL)**, and **Simkl**.
-
-This project is a dedicated **Dartotsu fork** built by consolidating architectural paradigms, extension engines, and UI innovations from leading open-source anime, manga, and novel tracking ecosystems:
-- **[Dartotsu](https://github.com/aayush2622/Dartotsu)** — Core Flutter application framework and multi-service tracking foundation.
-- **[Saikou](https://github.com/saikou-app/saikou)** — Intuitive design patterns, UI ergonomics, and anime catalog experiences.
-- **[Dantotsu](https://git.rebelonion.dev/rebelonion/Dantotsu/)** — Feature-rich client mechanics and cross-service synchronization concepts.
-- **[AnymeX](https://github.com/RyanYuuki/AnymeX)** — Media playback pipelining, modern UI aesthetics, and novel reading workflows.
-- **[LNReader](https://github.com/LNReader/lnreader)** — Advanced light novel formatting, rendering engines, and pagination.
-- **[CloudStream](https://github.com/recloudstream/cloudstream)** — Modular extension bridging protocols and extensible architecture.
+**WeebVerse** is an independent, multiplatform Flutter client built for **AniList**, **MyAnimeList (MAL)**, and **Simkl** tracking, seasonal discovery, modular third-party extensions, and smooth cross-device media playback & reading.
 
 ---
 
 > [!IMPORTANT]
 > ### 🛡️ DMCA & Copyright Disclaimer: Tracking Client Only
-> **Dartotsu Fork is strictly a personal library management and list-tracking tool.**
-> 
-> - **Zero Hosted Content**: This application and repository do **NOT** host, upload, scrape, stream, distribute, or store any copyrighted multimedia content (no anime video files, no manga scanlations, no novel text, no torrent files).
-> - **Pure Tracking Frontend**: The app operates exclusively as a third-party frontend client interfacing with legitimate, public tracking databases ([AniList](https://anilist.co), [MyAnimeList](https://myanimelist.net), and [Simkl](https://simkl.com)) via their respective official APIs. It allows users to manage their watchlists, reading lists, scores, and episode counters.
-> - **No DMCA Issues**: Because this software does not provide access to or host any protected media, it is fully compliant with copyright laws and the Digital Millennium Copyright Act (DMCA).
-> - **User Responsibility & Third-Party Extensions**: Any external extensions or third-party add-ons are entirely decoupled and maintained by independent parties. Dartotsu Fork has no affiliation with or ownership of any third-party repositories. Users are individually responsible for their usage and compliance with applicable local laws and copyright regulations.
+> **WeebVerse is strictly a personal library management and list-tracking application.**
+>
+> - **Zero Hosted Content**: This application and repository do **NOT** host, upload, scrape, stream, distribute, or store any copyrighted media files (no anime video streams, manga scanlations, novel text, or torrent files).
+> - **Official API Frontend**: WeebVerse interfaces with official public tracking services ([AniList](https://anilist.co), [MyAnimeList](https://myanimelist.net), and [Simkl](https://simkl.com)) via their official APIs so users can manage watchlists, reading lists, scores, and progress.
+> - **Third-Party Extensions**: External extension repositories and add-ons are completely decoupled, optional, and maintained by independent third parties. WeebVerse has no ownership or affiliation with any external extension sources; users are solely responsible for their own usage and compliance with local laws.
 
 ---
 
-## ✨ Key Features & Improvements
+## ✨ Highlights in v1.00 LTS
 
-- **Reliable Hybrid Multi-Provider Sync**:
-  - Independent status handling: logged-in accounts (AniList, MAL, Simkl) track progress concurrently, while unauthenticated services are safely bypassed with zero errors.
-  - Zero reliance on unofficial third-party scraping proxies (pure official APIs with zero Jikan dependency).
-- **Instant Profile & Status Hydration**:
-  - Offline-first cache ensures user profile pictures, usernames, and watch stats appear instantly upon login and startup without blank screens or infinite loading states.
-- **Smooth Navigation & Aggressive Media Caching**:
-  - Native gesture scrolling across media details, character guides, and episode lists.
-  - Optimized caching pipelines for fluid playback and navigation.
-- **Light Novel & Manga Reading**:
-  - Integrated reader with customizable typography, dark/light themes, and automated chapter progression.
-- **Multiplatform Architecture**:
-  - Built for Android (ARM64), Windows Desktop, and Linux.
+- **Saikou + AMOLED Black Preset by Default**
+  - True `#000000` AMOLED dark surfaces paired with Saikou crimson & hot-pink accents (`#FF1744` / `#FF007F` / `#FF5DAE`), zero glass/blur compositing overhead, matching splash/icon branding, and multiple selectable Material 3 themes.
+- **Accurate Multi-Provider Discovery & Search (AniList, MAL & Simkl)**
+  - Chronological **Previous Season**, **This Season**, and **Next Season** carousels, release calendar, interactive **Genres** & **Top Score** browsing, `SEARCH_MATCH`-ranked AniList search, seasonal/genre/format-filtered MAL search (with full fallback handling), and offline-first caching.
+- **Robust Modular Extension Ecosystem**
+  - Supports external **Aniyomi** (Anime & Manga), **CloudStream**, **Mangayomi** (Anime & Manga), and **LNReader** (Light Novels) extensions through the native runtime bridge, with built-in interactive Cloudflare WebView verification and cookie syncing.
+- **Dual Video Playback Engines & Dedicated Readers**
+  - Choice of hardware-accelerated **ExoPlayer (Media3)** on Android or **MPV (`media_kit`)** across Android and Desktop, crisp subtitle rendering, locked `2×` long-press speed gesture, Rust-powered peer-to-peer torrent streaming, and dedicated Manga & Light Novel readers.
+- **True Multiplatform Releases**
+  - Native builds for **Android** (split-ABI & universal APKs), self-contained **Linux x64** bundle, portable **Windows x64** bundle, **macOS Universal** DMG, and **iOS** IPA.
 
 ---
 
 ## 📥 Downloads
 
-Pre-built binaries are available under **[GitHub Releases](https://github.com/LucidSami/Dartotsu-fork/releases)**:
+Pre-built release packages are published on **[GitHub Releases](https://github.com/LucidSami/Dartotsu-fork/releases)**:
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |
-| **Android** | `Dartotsu-Android-arm64.apk` | Optimized for ARM64 mobile devices |
-| **Windows** | `Dartotsu-Windows-x64.zip` | 64-bit Windows desktop portable bundle |
-| **Linux** | `Dartotsu-Linux-x64.tar.gz` | 64-bit Linux desktop bundle |
+| **Android (ARM64)** | `WeebVerse-Android-arm64-v8a.apk` | Recommended for modern 64-bit Android devices (`com.weebverse.app`) |
+| **Android (ARMv7)** | `WeebVerse-Android-armeabi-v7a.apk` | For 32-bit ARM Android devices |
+| **Android (x86_64)** | `WeebVerse-Android-x86_64.apk` | For x86_64 Android devices / emulators |
+| **Android (Universal)** | `WeebVerse-Android-universal.apk` | Fat APK with all ABIs bundled |
+| **Linux (x64)** | `WeebVerse-Linux-x64.tar.gz` | Self-contained bundle — extract and run `./WeebVerse.sh` or `./weebverse` |
+| **Windows (x64)** | `WeebVerse-Windows-x64.zip` | Portable x64 Windows bundle — extract and launch `weebverse.exe` |
+| **macOS (Universal)** | `WeebVerse-macOS-universal.dmg` | Universal Apple Silicon + Intel disk image |
+| **iOS (Unsigned)** | `WeebVerse-iOS-unsigned.ipa` | Unsigned IPA for sideloading / self-signing |
 
 ---
 
 ## 🛠️ Building from Source
 
 ### Prerequisites
-- [Flutter SDK](https://flutter.dev) (v3.47.5 stable recommended)
-- Java 17 JDK
-- Android SDK with NDK
+- **[Flutter SDK](https://flutter.dev)** (`3.47.5` stable recommended)
+- **[Rust Toolchain](https://rustup.rs)** (required for building the native torrent library)
+- **Android**: Java 21 JDK + Android SDK / NDK (`28.2.13676358`) + CMake / Ninja
+- **Linux Desktop**: `clang`, `cmake`, `ninja`, `pkgconf`, `gtk3`, `mpv`, `wpewebkit` + `libwpe`, `patchelf`
 
 ### Build Commands
 
 ```bash
-# Clone the repository
-git clone https://github.com/LucidSami/Dartotsu-fork.git
+# Clone the repository (including submodules)
+git clone --recursive https://github.com/LucidSami/Dartotsu-fork.git
 cd Dartotsu-fork
 
-# Fetch dependencies
+# Fetch Flutter/Dart dependencies and generate localizations
 flutter pub get
+flutter gen-l10n
 
-# Build Android ARM64 Release APK
-flutter build apk --release --target-platform android-arm64
+# Android Release APKs (Split per ABI or Universal)
+flutter build apk --release --split-per-abi
+flutter build apk --release
 
-# Build Desktop Releases
-flutter build windows --release   # On Windows
-flutter build linux --release     # On Linux
+# Linux Desktop (Release + Self-Contained Bundle)
+flutter config --enable-linux-desktop
+flutter build linux --release
+bash scripts/package_linux_bundle.sh build/linux/x64/release/bundle
+
+# Windows Desktop
+flutter config --enable-windows-desktop
+flutter build windows --release
+
+# macOS Desktop
+flutter config --enable-macos-desktop
+flutter build macos --release
+
+# iOS Unsigned Release
+flutter build ios --release --no-codesign
+```
+
+### Analysis & Tests
+
+```bash
+flutter analyze
+flutter test
 ```
 
 ---
 
-## 🤝 Acknowledgments & Credits
+## 🤝 Upstream Ecosystem Acknowledgments
 
-We extend our deep gratitude to the original authors and maintainers of the foundational open-source projects:
-- **Dartotsu** by [aayush2622](https://github.com/aayush2622)
-- **Saikou** by [saikou-app](https://github.com/saikou-app)
-- **Dantotsu** by [rebelonion](https://git.rebelonion.dev/rebelonion)
-- **AnymeX** by [RyanYuuki](https://github.com/RyanYuuki)
-- **LNReader** by [LNReader](https://github.com/LNReader)
-- **CloudStream** by [recloudstream](https://github.com/recloudstream)
+WeebVerse builds upon years of open-source innovation from the broader anime, manga, and light-novel community:
+- **[Dartotsu](https://github.com/aayush2622/Dartotsu)**
+- **[Saikou](https://github.com/saikou-app/saikou)**
+- **[Dantotsu](https://git.rebelonion.dev/rebelonion/Dantotsu/)**
+- **[AnymeX](https://github.com/RyanYuuki/AnymeX)**
+- **[CloudStream](https://github.com/recloudstream/cloudstream)**
+- **[LNReader](https://github.com/LNReader/lnreader)**
 
 ## 📄 License
-Dartotsu Fork is distributed under the Unabandon Public License (UPL). See [LICENSE.md](LICENSE.md) for full terms.
+
+WeebVerse is distributed under the **Unabandon Public License (UPL)**. See [LICENSE.md](LICENSE.md) for the full license text.
