@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
+import 'package:weebverse_extension_bridge/WeebVerseBridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart'
     hide CookieManager;
@@ -242,11 +242,11 @@ class CloudflareHelper {
         Get.find<NetworkManager>().updateUserAgent(ua);
       }
       try {
-        await AnymeXRuntimeBridge.setUserAgent('', ua);
+        await WeebVerseRuntimeBridge.setUserAgent('', ua);
       } catch (_) {}
       for (final origin in origins) {
         try {
-          await AnymeXRuntimeBridge.setUserAgent(origin, ua);
+          await WeebVerseRuntimeBridge.setUserAgent(origin, ua);
         } catch (_) {}
       }
     }
@@ -258,10 +258,10 @@ class CloudflareHelper {
         try {
           final host = Uri.tryParse(origin)?.host ?? '';
           if (host.isNotEmpty) {
-            AnymeXRuntimeBridge.cookiesMap[host] = cookieHeader;
+            WeebVerseRuntimeBridge.cookiesMap[host] = cookieHeader;
           }
           if (!Platform.isAndroid) {
-            await AnymeXRuntimeBridge.setCookies(origin, cookieHeader);
+            await WeebVerseRuntimeBridge.setCookies(origin, cookieHeader);
           }
         } catch (_) {}
       }

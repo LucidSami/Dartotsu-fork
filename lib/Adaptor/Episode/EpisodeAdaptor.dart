@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:string_similarity/string_similarity.dart';

@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:dartotsu/DataClass/User.dart';
-import 'package:dartotsu/Functions/Function.dart';
+import 'package:weebverse/DataClass/User.dart';
+import 'package:weebverse/Functions/Function.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 

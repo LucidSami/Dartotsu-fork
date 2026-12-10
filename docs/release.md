@@ -40,7 +40,7 @@ git push origin v1.2.3
 
 ## Via GitHub UI
 
-1. Navigate to the [Releases page](https://github.com/aayush2622/Dartotsu/releases)
+1. Navigate to the [Releases page](https://github.com/LucidSami/WeebVerse/releases)
 2. Click "Draft a new release" 
 3. In "Choose a tag" field:
    - Type a new version tag (e.g. `v1.2.3`)
@@ -67,6 +67,6 @@ When triggered, the workflow will:
 
 ## Release Artifacts
 
-All built applications will be available for download on the [Releases page](https://github.com/aayush2622/Dartotsu/releases) after workflow completion.
+All built applications will be available for download on the [Releases page](https://github.com/LucidSami/WeebVerse/releases) after workflow completion.
 
 > **Important**: Tags must follow the semantic versioning format `v*.*.*` (e.g. v1.0.0) to trigger the workflow successfully.

@@ -14,11 +14,9 @@
 -keep class com.google.android.material.** { *; }
 -keep class soko.ekibun.flutter_qjs.** { *; }
 
-# Keep your custom package classes (optimize to specific ones if possible)
--keep class com.aayush262.** { *; }
--keepclassmembers class com.aayush262.** { *; }
--keep class com.weebverse.app.** { *; }
--keepclassmembers class com.weebverse.app.** { *; }
+# Keep all WeebVerse classes and runtime bridge classes
+-keep class com.weebverse.** { *; }
+-keepclassmembers class com.weebverse.** { *; }
 -keep class androidx.media3.** { *; }
 -keepclassmembers class androidx.media3.** { *; }
 -keep class androidx.media3.exoplayer.offline.** { *; }

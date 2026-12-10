@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:dartotsu_extension_bridge/AddonManager.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
-import 'package:dartotsu_extension_bridge/Models/Video.dart' as v;
+import 'package:weebverse_extension_bridge/AddonManager.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
+import 'package:weebverse_extension_bridge/Models/Video.dart' as v;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';

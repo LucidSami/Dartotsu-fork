@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:dartotsu/Api/MyAnimeList/MalQueries/MalStrings.dart';
+import 'package:weebverse/Api/MyAnimeList/MalQueries/MalStrings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';

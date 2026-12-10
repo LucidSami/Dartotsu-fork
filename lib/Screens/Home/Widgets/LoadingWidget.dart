@@ -1,6 +1,6 @@
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Services/ServiceSwitcher.dart';
-import 'package:dartotsu/Widgets/LoadSvg.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Services/ServiceSwitcher.dart';
+import 'package:weebverse/Widgets/LoadSvg.dart';
 import 'package:flutter/material.dart';
 
 import '../../../Widgets/CustomBottomDialog.dart';

@@ -1,7 +1,7 @@
-import 'package:dartotsu/Adaptor/Charactes/StaffViewHolder.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Screens/Character/CharacterScreen.dart';
-import 'package:dartotsu/Screens/Staff/StaffScreen.dart';
+import 'package:weebverse/Adaptor/Charactes/StaffViewHolder.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Screens/Character/CharacterScreen.dart';
+import 'package:weebverse/Screens/Staff/StaffScreen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 

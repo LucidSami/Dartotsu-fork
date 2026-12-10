@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
+import 'package:weebverse_extension_bridge/WeebVerseBridge.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart'
     hide CookieManager;
@@ -57,8 +57,8 @@ class NetworkManager extends GetxController {
     if (ua.isEmpty) return;
     final changed = _userAgent != ua;
     _userAgent = ua;
-    AnymeXRuntimeBridge.userAgentMap[''] = ua;
-    unawaited(AnymeXRuntimeBridge.setUserAgent('', ua));
+    WeebVerseRuntimeBridge.userAgentMap[''] = ua;
+    unawaited(WeebVerseRuntimeBridge.setUserAgent('', ua));
     if (changed) {
       _delegatingClient.invalidate();
       _initClient();

@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/ShowResponse/ShowResponse.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart'
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/ShowResponse/ShowResponse.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart'
     hide isar;
 import 'package:flutter/material.dart';
 import 'package:isar_community/isar.dart';
@@ -72,14 +72,14 @@ enum PrefLocation {
 }
 
 class PrefManager {
-  static late Isar dartotsuPreferences;
+  static late Isar weebversePreferences;
 
   static final Map<String, dynamic> cache = {};
 
   static Future<void> init() async {
     try {
       final path = await getDirectory(subPath: 'settings');
-      dartotsuPreferences = _open('WeebVerseSettings', path!.path);
+      weebversePreferences = _open('WeebVerseSettings', path!.path);
       await _populateCache();
     } catch (e) {
       debugPrint('Error initializing preferences: $e');
@@ -93,7 +93,7 @@ class PrefManager {
         ResponseTokenSchema,
         MediaSettingsSchema,
         ShowResponseSchema,
-        ...DartotsuExtensionBridge.isarSchema,
+        ...WeebVerseExtensionBridge.isarSchema,
       ],
       directory: directory,
       name: name,
@@ -152,26 +152,26 @@ class PrefManager {
     PrefLocation loc,
   ) async {
     try {
-      await dartotsuPreferences.writeTxn(() async {
+      await weebversePreferences.writeTxn(() async {
         if (value is MediaSettings) {
           value.key = key;
           value.location = loc;
-          await dartotsuPreferences.mediaSettings.put(value);
+          await weebversePreferences.mediaSettings.put(value);
         } else if (value is ShowResponse) {
           value.key = key;
           value.location = loc;
-          await dartotsuPreferences.showResponses.put(value);
+          await weebversePreferences.showResponses.put(value);
         } else if (value is ResponseToken) {
           value.key = key;
           value.location = loc;
-          await dartotsuPreferences.responseTokens.put(value);
+          await weebversePreferences.responseTokens.put(value);
         } else {
           final obj = KeyValue()
             ..key = key
             ..value = value
             ..location = loc;
 
-          await dartotsuPreferences.keyValues.put(obj);
+          await weebversePreferences.keyValues.put(obj);
         }
       });
     } catch (e) {
@@ -181,15 +181,15 @@ class PrefManager {
 
   static Future<void> _removeFromIsar<T>(String key) async {
     try {
-      await dartotsuPreferences.writeTxn(() async {
+      await weebversePreferences.writeTxn(() async {
         if (T == MediaSettings) {
-          await dartotsuPreferences.mediaSettings.deleteByKey(key);
+          await weebversePreferences.mediaSettings.deleteByKey(key);
         } else if (T == ResponseToken) {
-          await dartotsuPreferences.responseTokens.deleteByKey(key);
+          await weebversePreferences.responseTokens.deleteByKey(key);
         } else if (T == ShowResponse) {
-          await dartotsuPreferences.showResponses.deleteByKey(key);
+          await weebversePreferences.showResponses.deleteByKey(key);
         } else {
-          await dartotsuPreferences.keyValues.deleteByKey(key);
+          await weebversePreferences.keyValues.deleteByKey(key);
         }
       });
     } catch (e) {
@@ -198,7 +198,7 @@ class PrefManager {
   }
 
   static Future<void> _populateCache() async {
-    final isar = dartotsuPreferences;
+    final isar = weebversePreferences;
     final keyValues = await isar.keyValues.where().findAll();
     for (var item in keyValues) {
       cache[item.key] = item.value;
@@ -218,18 +218,18 @@ class PrefManager {
   }
 
   static Future<PrefLocation> getLocationForKey(String key) async {
-    final m = await dartotsuPreferences.mediaSettings.getByKey(key);
+    final m = await weebversePreferences.mediaSettings.getByKey(key);
 
     if (m != null) return m.location;
 
-    final s = await dartotsuPreferences.showResponses.getByKey(key);
+    final s = await weebversePreferences.showResponses.getByKey(key);
 
     if (s != null) return s.location;
 
-    final r = await dartotsuPreferences.responseTokens.getByKey(key);
+    final r = await weebversePreferences.responseTokens.getByKey(key);
     if (r != null) return r.location;
 
-    final k = await dartotsuPreferences.keyValues.getByKey(key);
+    final k = await weebversePreferences.keyValues.getByKey(key);
     if (k != null) return k.location;
 
     return PrefLocation.OTHER;

@@ -1,7 +1,7 @@
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Functions/string_extensions.dart';
-import 'package:dartotsu/Services/Api/Mutations.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Functions/string_extensions.dart';
+import 'package:weebverse/Services/Api/Mutations.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:http/http.dart' as http;
 
@@ -129,7 +129,7 @@ class MalMutations extends Mutations {
     body["status"] = normalizedStatus;
 
     if (media.userScore != null && media.userScore! > 0) {
-      // MAL uses 0-10 integer rating; userScore in Dartotsu is 0-100
+      // MAL uses 0-10 integer rating; userScore in WeebVerse is 0-100
       body["score"] = ((media.userScore! / 10).round()).clamp(0, 10).toString();
     } else if (media.userScore == 0) {
       body["score"] = "0";

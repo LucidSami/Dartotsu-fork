@@ -1,20 +1,20 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Api/Anilist/Data/fuzzyData.dart';
-import 'package:dartotsu/Api/Anilist/Data/media.dart' as anilistApi;
-import 'package:dartotsu/Api/MyAnimeList/Mal.dart';
-import 'package:dartotsu/Services/TrackSyncManager.dart';
-import 'package:dartotsu/Services/ApiCacheManager.dart';
-import 'package:dartotsu/Api/Anilist/Anilist.dart';
-import 'package:dartotsu/Services/MediaService.dart';
-import 'package:dartotsu/Api/Anilist/AnilistService.dart';
-import 'package:dartotsu/Api/MyAnimeList/MalService.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Api/Anilist/Data/fuzzyData.dart';
+import 'package:weebverse/Api/Anilist/Data/media.dart' as anilistApi;
+import 'package:weebverse/Api/MyAnimeList/Mal.dart';
+import 'package:weebverse/Services/TrackSyncManager.dart';
+import 'package:weebverse/Services/ApiCacheManager.dart';
+import 'package:weebverse/Api/Anilist/Anilist.dart';
+import 'package:weebverse/Services/MediaService.dart';
+import 'package:weebverse/Api/Anilist/AnilistService.dart';
+import 'package:weebverse/Api/MyAnimeList/MalService.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:get/get.dart';
-import 'package:dartotsu/DataClass/Anime.dart';
-import 'package:dartotsu/DataClass/Manga.dart';
-import 'package:dartotsu/Api/Anilist/Screen/AnilistHomeScreen.dart';
+import 'package:weebverse/DataClass/Anime.dart';
+import 'package:weebverse/DataClass/Manga.dart';
+import 'package:weebverse/Api/Anilist/Screen/AnilistHomeScreen.dart';
 
 void main() {
   test('Media serialization with FuzzyDate dates', () {

@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/TorrServerAddon.dart';
-import 'package:dartotsu_extension_bridge/Models/DMedia.dart';
-import 'package:dartotsu_extension_bridge/Models/Source.dart';
-import 'package:dartotsu_extension_bridge/Models/Video.dart';
-import 'package:dartotsu_extension_bridge/Services/Shared/TachiyomiRepo.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/TorrServerAddon.dart';
+import 'package:weebverse_extension_bridge/Models/DMedia.dart';
+import 'package:weebverse_extension_bridge/Models/Source.dart';
+import 'package:weebverse_extension_bridge/Models/Video.dart';
+import 'package:weebverse_extension_bridge/Services/Shared/TachiyomiRepo.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

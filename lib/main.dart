@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Screens/Anime/Player/MpvConfig.dart';
-import 'package:dartotsu/Screens/Login/LoginScreen.dart';
-import 'package:dartotsu/Screens/Manga/MangaScreen.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Screens/Anime/Player/MpvConfig.dart';
+import 'package:weebverse/Screens/Login/LoginScreen.dart';
+import 'package:weebverse/Screens/Manga/MangaScreen.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -127,7 +127,7 @@ Future init() async {
   unawaited(client.initUserAgent());
 
   Completer<bool>? activeCloudflareSolve;
-  AnymeXRuntimeBridge.onSolveCloudflare = (url) async {
+  WeebVerseRuntimeBridge.onSolveCloudflare = (url) async {
     final existing = activeCloudflareSolve;
     if (existing != null && !existing.isCompleted) {
       return existing.future;
@@ -149,9 +149,9 @@ Future init() async {
     }
   };
 
-  await DartotsuExtensionBridge.init(
+  await WeebVerseExtensionBridge.init(
     getDirectory: PrefManager.getDirectory,
-    isarInstance: PrefManager.dartotsuPreferences,
+    isarInstance: PrefManager.weebversePreferences,
     http: client.compatibleClient,
     network: AppBridgeNetwork(cookieManager),
     onLog: (message, show) {
@@ -326,7 +326,7 @@ class MainScreenState extends State<MainScreen> {
 
   @override
   void dispose() {
-    DartotsuExtensionBridge.dispose();
+    WeebVerseExtensionBridge.dispose();
     super.dispose();
   }
 

@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
-import 'package:dartotsu/Screens/Anime/Player/VideoCacheManager.dart';
-import 'package:dartotsu_extension_bridge/AddonManager.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
-import 'package:dartotsu_extension_bridge/Models/Video.dart' as v;
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
+import 'package:weebverse/Screens/Anime/Player/VideoCacheManager.dart';
+import 'package:weebverse_extension_bridge/AddonManager.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
+import 'package:weebverse_extension_bridge/Models/Video.dart' as v;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -58,15 +58,15 @@ class ExoVideoPlayer extends BaseVideoPlayer {
     if (_methodChannel != null) return _methodChannel;
     final id = await _viewIdCompleter.future;
     if (_disposed) return null;
-    _methodChannel ??= MethodChannel('dartotsu/exo_player_$id');
-    _eventChannel ??= EventChannel('dartotsu/exo_player_events_$id');
+    _methodChannel ??= MethodChannel('weebverse/exo_player_$id');
+    _eventChannel ??= EventChannel('weebverse/exo_player_events_$id');
     return _methodChannel;
   }
 
   void _onPlatformViewCreated(int id) {
     _viewId = id;
-    _methodChannel ??= MethodChannel('dartotsu/exo_player_$id');
-    _eventChannel ??= EventChannel('dartotsu/exo_player_events_$id');
+    _methodChannel ??= MethodChannel('weebverse/exo_player_$id');
+    _eventChannel ??= EventChannel('weebverse/exo_player_events_$id');
     if (!_viewIdCompleter.isCompleted) {
       _viewIdCompleter.complete(id);
     }
@@ -77,7 +77,7 @@ class ExoVideoPlayer extends BaseVideoPlayer {
 
   @override
   Widget playerWidget() {
-    const viewType = 'dartotsu/exo_player_view';
+    const viewType = 'weebverse/exo_player_view';
     return IgnorePointer(
       child: PlatformViewLink(
         viewType: viewType,

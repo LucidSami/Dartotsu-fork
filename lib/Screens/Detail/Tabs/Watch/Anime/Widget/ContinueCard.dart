@@ -1,5 +1,5 @@
-import 'package:dartotsu/Widgets/CachedNetworkImage.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Widgets/CachedNetworkImage.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../../Adaptor/Episode/EpisodeAdaptor.dart';

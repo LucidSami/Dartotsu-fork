@@ -1,5 +1,5 @@
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu/Screens/Settings/SettingsPlayerScreen.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse/Screens/Settings/SettingsPlayerScreen.dart';
 import 'package:flutter/material.dart';
 
 import '../../Adaptor/Settings/SettingsAdaptor.dart';

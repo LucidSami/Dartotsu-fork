@@ -22,9 +22,9 @@ import io.flutter.plugin.common.MethodChannel
 class TorrentForegroundService : Service() {
 
     companion object {
-        private const val CHANNEL_ID = "dartotsu_torrent_stream"
+        private const val CHANNEL_ID = "weebverse_torrent_stream"
         private const val NOTIFICATION_ID = 41002
-        const val METHOD_CHANNEL = "dartotsu/torrent_service"
+        const val METHOD_CHANNEL = "weebverse/torrent_service"
 
         fun registerChannel(flutterEngine: FlutterEngine, context: Context) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)

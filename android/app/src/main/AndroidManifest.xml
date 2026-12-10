@@ -57,14 +57,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="dar" android:host="add-repo" />
-            </intent-filter>
-
-            <intent-filter android:label="Add Repo">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="anymex" android:host="add-repo" />
+                <data android:scheme="weebverse" android:host="add-repo" />
             </intent-filter>
 
             <intent-filter android:label="Add Repo">
@@ -120,12 +113,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dantotsu" />
-            </intent-filter>
-            <intent-filter android:label="Login for WeebVerse">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="dartotsu" />
             </intent-filter>
             <intent-filter android:label="Login for WeebVerse">
                 <action android:name="android.intent.action.VIEW" />

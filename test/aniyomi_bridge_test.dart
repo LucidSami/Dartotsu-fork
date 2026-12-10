@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:dartotsu_extension_bridge/Extensions/ExtensionBridge.dart';
-import 'package:dartotsu_extension_bridge/Models/DEpisode.dart';
-import 'package:dartotsu_extension_bridge/Models/DMedia.dart';
-import 'package:dartotsu_extension_bridge/Models/Source.dart';
-import 'package:dartotsu_extension_bridge/Services/Aniyomi/AniyomiSourceMethods.dart';
+import 'package:weebverse_extension_bridge/Extensions/ExtensionBridge.dart';
+import 'package:weebverse_extension_bridge/Models/DEpisode.dart';
+import 'package:weebverse_extension_bridge/Models/DMedia.dart';
+import 'package:weebverse_extension_bridge/Models/Source.dart';
+import 'package:weebverse_extension_bridge/Services/Aniyomi/AniyomiSourceMethods.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _RecordingBridge extends ExtensionBridge {

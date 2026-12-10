@@ -3,7 +3,6 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  dartotsu_extension_bridge
   dynamic_color
   flutter_inappwebview_linux
   flutter_qjs
@@ -13,6 +12,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   media_kit_video
   url_launcher_linux
   volume_controller
+  weebverse_extension_bridge
   window_to_front
 )
 

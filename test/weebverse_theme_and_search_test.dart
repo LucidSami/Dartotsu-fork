@@ -1,11 +1,11 @@
-import 'package:dartotsu/Api/Anilist/AnilistQueries.dart';
-import 'package:dartotsu/Api/MyAnimeList/MalQueries.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/DataClass/SearchResults.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Theme/ThemeManager.dart';
-import 'package:dartotsu/Theme/ThemeProvider.dart';
-import 'package:dartotsu/Theme/Themes/saikou.dart';
+import 'package:weebverse/Api/Anilist/AnilistQueries.dart';
+import 'package:weebverse/Api/MyAnimeList/MalQueries.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/DataClass/SearchResults.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
+import 'package:weebverse/Theme/Themes/saikou.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

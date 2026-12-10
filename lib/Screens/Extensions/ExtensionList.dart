@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Theme/ThemeManager.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

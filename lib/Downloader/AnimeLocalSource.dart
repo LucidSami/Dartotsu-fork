@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:collection/collection.dart';
-import 'package:dartotsu/Downloader/Util/EpisodeRecognition.dart';
-import 'package:dartotsu/Functions/string_extensions.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Downloader/Util/EpisodeRecognition.dart';
+import 'package:weebverse/Functions/string_extensions.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 
 class AnimeLocalSource extends Source implements SourceMethods {
   @override

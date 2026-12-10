@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Services/ApiCacheManager.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Services/ApiCacheManager.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 
 class Anify {
   static const String _baseUrl = 'https://api.ani.zip/mappings';

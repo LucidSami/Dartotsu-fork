@@ -1,13 +1,13 @@
 import 'dart:math';
 
-import 'package:dartotsu/Adaptor/Charactes/Widgets/EntitySection.dart';
-import 'package:dartotsu/DataClass/SearchResults.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Info/Widgets/GenreWidget.dart';
-import 'package:dartotsu/Screens/Search/SearchScreen.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
-import 'package:dartotsu/Services/MalScoreService.dart';
-import 'package:dartotsu/Widgets/CachedNetworkImage.dart';
+import 'package:weebverse/Adaptor/Charactes/Widgets/EntitySection.dart';
+import 'package:weebverse/DataClass/SearchResults.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Info/Widgets/GenreWidget.dart';
+import 'package:weebverse/Screens/Search/SearchScreen.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Services/MalScoreService.dart';
+import 'package:weebverse/Widgets/CachedNetworkImage.dart';
 import 'package:expandable_text/expandable_text.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_utils/src/extensions/context_extensions.dart';

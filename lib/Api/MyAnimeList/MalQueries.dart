@@ -1,6 +1,6 @@
 import 'package:collection/collection.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/DataClass/SearchResults.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/DataClass/SearchResults.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../Preferences/PrefManager.dart';

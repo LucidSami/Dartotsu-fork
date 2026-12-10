@@ -48,7 +48,7 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build Desktop & iOS Runtime Plugin JARs
-        working-directory: packages/dartotsu_extension_bridge/runtimeManager
+        working-directory: packages/weebverse_extension_bridge/runtimeManager
         run: |
           chmod +x gradlew
           ./gradlew :aniyomi:aniyomiDesktop:buildPlugin :cloudStream:cloudStreamDesktop:buildPlugin :libraries:commonDesktopLib:embeddedBridgeJar --no-daemon
@@ -148,13 +148,11 @@ jobs:
           python3 - <<'PY'
           import zipfile
           required = [
-              "lib/arm64-v8a/libdartotsu_torrent.so",
+              "lib/arm64-v8a/libweebverse_torrent.so",
               "lib/arm64-v8a/librhttp.so",
               "lib/arm64-v8a/libisar.so",
               "lib/arm64-v8a/libmpv.so",
-              "assets/flutter_assets/assets/runtime/anymex_runtime_host.apk",
-              "assets/flutter_assets/assets/runtime/ireaderAndroid-plugin.apk",
-              "assets/flutter_assets/assets/runtime/tsundokuAndroid-plugin.apk",
+              "assets/flutter_assets/assets/runtime/weebverse_runtime_host.apk",
           ]
           with zipfile.ZipFile("WeebVerse-Android-arm64-v8a.apk") as zf:
               names = set(zf.namelist())
@@ -398,7 +396,7 @@ jobs:
                       }
                   }
               }
-              foreach ($req in @("weebverse.exe", "flutter_windows.dll", "dartotsu_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets", "data\runtime\plugins\aniyomiDesktop-plugin.jar", "data\runtime\plugins\cloudStreamDesktop-plugin.jar", "data\runtime\jre-21\bin\java.exe")) {
+              foreach ($req in @("weebverse.exe", "flutter_windows.dll", "weebverse_torrent.dll", "rhttp.dll", "libisar.dll", "libmpv-2.dll", "flutter_inappwebview_windows_plugin.dll", "vcruntime140.dll", "msvcp140.dll", "data\flutter_assets", "data\runtime\plugins\aniyomiDesktop-plugin.jar", "data\runtime\plugins\cloudStreamDesktop-plugin.jar", "data\runtime\jre-21\bin\java.exe")) {
                   $reqPath = Join-Path $releaseDir $req
                   if (-not (Test-Path $reqPath)) {
                       Write-Error "Missing required Windows bundle file: $reqPath"
@@ -464,18 +462,18 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: WeebVerse-iOS-Runtime-Plugins
-          path: packages/dartotsu_extension_bridge/ios/dartotsu_extension_bridge/Sources/dartotsu_extension_bridge/Runtime/staged-jars
+          path: packages/weebverse_extension_bridge/ios/weebverse_extension_bridge/Sources/weebverse_extension_bridge/Runtime/staged-jars
 
       - name: Prepare iOS Native Bridge, TorrServer, QuickJS & MPV Runtimes
         run: |
-          IOS_RUNTIME_DIR="packages/dartotsu_extension_bridge/ios/dartotsu_extension_bridge/Sources/dartotsu_extension_bridge/Runtime"
+          IOS_RUNTIME_DIR="packages/weebverse_extension_bridge/ios/weebverse_extension_bridge/Sources/weebverse_extension_bridge/Runtime"
           mkdir -p "$IOS_RUNTIME_DIR/plugins"
           cp "$IOS_RUNTIME_DIR/staged-jars/embedded-bridge.jar" "$IOS_RUNTIME_DIR/embedded-bridge.jar"
           cp "$IOS_RUNTIME_DIR/staged-jars/aniyomiDesktop-plugin.jar" "$IOS_RUNTIME_DIR/plugins/aniyomiDesktop-plugin.jar"
           cp "$IOS_RUNTIME_DIR/staged-jars/cloudStreamDesktop-plugin.jar" "$IOS_RUNTIME_DIR/plugins/cloudStreamDesktop-plugin.jar"
           rm -rf "$IOS_RUNTIME_DIR/staged-jars"
-          sh packages/dartotsu_extension_bridge/ios/PrepareEmbeddedRuntime.sh
-          sh packages/dartotsu_extension_bridge/ios/PrepareTorrServerRuntime.sh
+          sh packages/weebverse_extension_bridge/ios/PrepareEmbeddedRuntime.sh
+          sh packages/weebverse_extension_bridge/ios/PrepareTorrServerRuntime.sh
           QJS_DIR="ios/.symlinks/plugins/flutter_qjs"
           if [ -d "$QJS_DIR/cxx/quickjs" ]; then
             rm -rf "$QJS_DIR/ios/cxx"
@@ -508,16 +506,16 @@ jobs:
             "build/ios/iphoneos/Runner.app/Runner" \
             "build/ios/iphoneos/Runner.app/Frameworks/App.framework" \
             "build/ios/iphoneos/Runner.app/Frameworks/Flutter.framework" \
-            "build/ios/iphoneos/Runner.app/Frameworks/dartotsu_extension_bridge.framework"
+            "build/ios/iphoneos/Runner.app/Frameworks/weebverse_extension_bridge.framework"
           do
             if [ ! -e "$req" ]; then
               echo "Missing required iOS bundle artifact: $req" >&2
               exit 1
             fi
           done
-          IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/Frameworks/dartotsu_extension_bridge.framework/dartotsu_extension_bridge_runtime.bundle"
+          IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/Frameworks/weebverse_extension_bridge.framework/weebverse_extension_bridge_runtime.bundle"
           if [ ! -d "$IOS_BUNDLE_RT" ]; then
-            IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/dartotsu_extension_bridge_runtime.bundle"
+            IOS_BUNDLE_RT="build/ios/iphoneos/Runner.app/weebverse_extension_bridge_runtime.bundle"
           fi
           for rt_jar in \
             "$IOS_BUNDLE_RT/embedded-bridge.jar" \

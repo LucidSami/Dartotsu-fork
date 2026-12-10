@@ -1,5 +1,5 @@
-import 'package:dartotsu/Api/MyAnimeList/MalQueries.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Api/MyAnimeList/MalQueries.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 

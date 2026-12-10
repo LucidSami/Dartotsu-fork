@@ -1,4 +1,4 @@
-import 'package:dartotsu/DataClass/Character.dart';
+import 'package:weebverse/DataClass/Character.dart';
 import 'package:flutter/material.dart';
 
 import '../../Widgets/CachedNetworkImage.dart';

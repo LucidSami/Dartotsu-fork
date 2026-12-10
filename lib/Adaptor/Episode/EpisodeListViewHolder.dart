@@ -1,8 +1,8 @@
-import 'package:dartotsu/Functions/string_extensions.dart';
-import 'package:dartotsu/Theme/Colors.dart';
-import 'package:dartotsu/Theme/ThemeProvider.dart';
-import 'package:dartotsu/Widgets/CachedNetworkImage.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Functions/string_extensions.dart';
+import 'package:weebverse/Theme/Colors.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
+import 'package:weebverse/Widgets/CachedNetworkImage.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:expandable_text/expandable_text.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

@@ -1,4 +1,4 @@
-import 'package:dartotsu/DataClass/Media.dart';
+import 'package:weebverse/DataClass/Media.dart';
 
 abstract class Mutations {
   /// Edit user list.

@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dartotsu_extension_bridge/Extensions/Extensions.dart';
-import 'package:dartotsu_extension_bridge/Extensions/SourceMethods.dart';
-import 'package:dartotsu_extension_bridge/Models/Source.dart';
-import 'package:dartotsu_extension_bridge/Services/Aniyomi/AniyomiAndroid/Models/Source.dart';
-import 'package:dartotsu_extension_bridge/Services/Shared/PackagedSource.dart';
-import 'package:dartotsu_extension_bridge/Services/Shared/TachiyomiRepo.dart';
+import 'package:weebverse_extension_bridge/Extensions/Extensions.dart';
+import 'package:weebverse_extension_bridge/Extensions/SourceMethods.dart';
+import 'package:weebverse_extension_bridge/Models/Source.dart';
+import 'package:weebverse_extension_bridge/Services/Aniyomi/AniyomiAndroid/Models/Source.dart';
+import 'package:weebverse_extension_bridge/Services/Shared/PackagedSource.dart';
+import 'package:weebverse_extension_bridge/Services/Shared/TachiyomiRepo.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<int> _encodeVarint(int value) {

@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Functions/string_extensions.dart';
-import 'package:dartotsu/Services/Api/Mutations.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Functions/string_extensions.dart';
+import 'package:weebverse/Services/Api/Mutations.dart';
 import 'package:flutter/cupertino.dart';
 import '../../Preferences/PrefManager.dart';
 import '../../Services/ApiCacheManager.dart';

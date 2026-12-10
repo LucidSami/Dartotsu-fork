@@ -1,22 +1,22 @@
 import 'dart:convert';
 
-import 'package:dartotsu/Adaptor/Episode/EpisodeAdaptor.dart';
-import 'package:dartotsu/Api/MyAnimeList/Data/media.dart' as mal;
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Anime/AnimeParser.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/BaseParser.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/MediaNameAdapter.dart'
+import 'package:weebverse/Adaptor/Episode/EpisodeAdaptor.dart';
+import 'package:weebverse/Api/MyAnimeList/Data/media.dart' as mal;
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Anime/AnimeParser.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/BaseParser.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Functions/MediaNameAdapter.dart'
     as name_adapter;
-import 'package:dartotsu_extension_bridge/Models/DEpisode.dart';
-import 'package:dartotsu_extension_bridge/Models/DMedia.dart';
-import 'package:dartotsu_extension_bridge/Models/Source.dart';
-import 'package:dartotsu_extension_bridge/Models/Video.dart';
-import 'package:dartotsu_extension_bridge/Services/Aniyomi/AniyomiSourceMethods.dart';
-import 'package:dartotsu_extension_bridge/Services/LnReader/Models/NovelModels.dart';
-import 'package:dartotsu_extension_bridge/Services/Mangayomi/Eval/dart/model/m_chapter.dart';
-import 'package:dartotsu_extension_bridge/Services/Mangayomi/Eval/dart/model/m_manga.dart';
+import 'package:weebverse_extension_bridge/Models/DEpisode.dart';
+import 'package:weebverse_extension_bridge/Models/DMedia.dart';
+import 'package:weebverse_extension_bridge/Models/Source.dart';
+import 'package:weebverse_extension_bridge/Models/Video.dart';
+import 'package:weebverse_extension_bridge/Services/Aniyomi/AniyomiSourceMethods.dart';
+import 'package:weebverse_extension_bridge/Services/LnReader/Models/NovelModels.dart';
+import 'package:weebverse_extension_bridge/Services/Mangayomi/Eval/dart/model/m_chapter.dart';
+import 'package:weebverse_extension_bridge/Services/Mangayomi/Eval/dart/model/m_manga.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

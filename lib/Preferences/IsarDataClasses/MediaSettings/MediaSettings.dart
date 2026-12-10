@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
 import 'package:get/get.dart';
 import 'package:isar_community/isar.dart';
 

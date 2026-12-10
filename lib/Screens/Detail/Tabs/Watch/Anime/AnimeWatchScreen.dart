@@ -1,8 +1,8 @@
 import 'package:collection/collection.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/BaseParser.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/BaseWatchScreen.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/BaseParser.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/BaseWatchScreen.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

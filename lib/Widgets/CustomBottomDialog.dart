@@ -1,4 +1,4 @@
-import 'package:dartotsu/Theme/ThemeManager.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
 import 'package:flutter/material.dart';
 
 class CustomBottomDialog extends StatefulWidget {

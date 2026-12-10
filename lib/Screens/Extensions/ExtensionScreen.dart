@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:dartotsu/Theme/ThemeManager.dart';
-import 'package:dartotsu/Widgets/AlertDialogBuilder.dart';
-import 'package:dartotsu_extension_bridge/Extensions/DownloadablePlugin.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
+import 'package:weebverse/Widgets/AlertDialogBuilder.dart';
+import 'package:weebverse_extension_bridge/Extensions/DownloadablePlugin.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_instance/src/extension_instance.dart';

@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:dartotsu/Services/Screens/BaseLoginScreen.dart';
+import 'package:weebverse/Services/Screens/BaseLoginScreen.dart';
 import 'package:flutter/material.dart';
 
 import '../Api/Anilist/AnilistService.dart';

@@ -1,4 +1,4 @@
-name: dartotsu
+name: weebverse
 description: "WeebVerse — Watch Anime, Read Manga & Light Novels"
 
 publish_to: 'none'
@@ -100,8 +100,8 @@ dependencies:
       url: https://github.com/aayush2622/flutter_web_auth.git
       ref: master
       path: flutter_web_auth_2
-  dartotsu_extension_bridge:
-    path: ./packages/dartotsu_extension_bridge
+  weebverse_extension_bridge:
+    path: ./packages/weebverse_extension_bridge
   string_similarity: ^2.2.0
   rhttp: ^0.18.0
 

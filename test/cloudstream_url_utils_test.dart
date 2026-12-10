@@ -1,4 +1,4 @@
-import 'package:dartotsu_extension_bridge/Services/CloudStream/CloudStreamAndroid/CloudStreamExtensions.dart';
+import 'package:weebverse_extension_bridge/Services/CloudStream/CloudStreamAndroid/CloudStreamExtensions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

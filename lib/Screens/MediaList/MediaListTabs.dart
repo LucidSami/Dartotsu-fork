@@ -1,4 +1,4 @@
-import 'package:dartotsu/Adaptor/Media/MediaAdaptor.dart';
+import 'package:weebverse/Adaptor/Media/MediaAdaptor.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';

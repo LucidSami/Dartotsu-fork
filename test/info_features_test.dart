@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:dartotsu/Api/Anilist/Data/media.dart' as anilist_api;
-import 'package:dartotsu/Api/MyAnimeList/Data/media.dart' as mal_api;
-import 'package:dartotsu/DataClass/Anime.dart';
-import 'package:dartotsu/DataClass/Media.dart';
+import 'package:weebverse/Api/Anilist/Data/media.dart' as anilist_api;
+import 'package:weebverse/Api/MyAnimeList/Data/media.dart' as mal_api;
+import 'package:weebverse/DataClass/Anime.dart';
+import 'package:weebverse/DataClass/Media.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

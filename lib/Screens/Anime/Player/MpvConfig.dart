@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/logger.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/logger.dart';
 
 class MpvConf {
   static final shaderProfiles = {

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
-import 'package:dartotsu/Widgets/ScrollConfig.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
+import 'package:weebverse/Widgets/ScrollConfig.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -376,7 +376,7 @@ class _MangaPageImageState extends State<_MangaPageImage> {
       final rawHost = parsedRaw?.host;
       if (!hasHeader('User-Agent')) {
         final cachedUa = (rawHost != null && rawHost.isNotEmpty)
-            ? AnymeXRuntimeBridge.userAgentMap[rawHost]
+            ? WeebVerseRuntimeBridge.userAgentMap[rawHost]
             : null;
         headers['User-Agent'] = (cachedUa != null && cachedUa.isNotEmpty)
             ? cachedUa
@@ -408,7 +408,7 @@ class _MangaPageImageState extends State<_MangaPageImage> {
         headers['Accept'] = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
       }
       if (!hasHeader('Cookie') && rawHost != null && rawHost.isNotEmpty) {
-        final cachedCookies = AnymeXRuntimeBridge.cookiesMap[rawHost];
+        final cachedCookies = WeebVerseRuntimeBridge.cookiesMap[rawHost];
         if (cachedCookies != null && cachedCookies.isNotEmpty) {
           headers['Cookie'] = cachedCookies;
         }
@@ -438,7 +438,7 @@ class _MangaPageImageState extends State<_MangaPageImage> {
             }
           }
           return FutureBuilder<Uint8List?>(
-            future: AnymeXRuntimeBridge.getImageBytes(
+            future: WeebVerseRuntimeBridge.getImageBytes(
               widget.source.id!,
               false,
               fallbackUrl,

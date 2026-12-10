@@ -8,7 +8,7 @@ class VideoCacheManager {
   factory VideoCacheManager() => _instance;
   VideoCacheManager._internal();
 
-  static const _exoCacheChannel = MethodChannel('dartotsu/exo_cache');
+  static const _exoCacheChannel = MethodChannel('weebverse/exo_cache');
 
   // 2 GB limit matching Saikou LeastRecentlyUsedCacheEvictor(2147483648L)
   static const int maxCacheSizeBytes = 2147483648; 

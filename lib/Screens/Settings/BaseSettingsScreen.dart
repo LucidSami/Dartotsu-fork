@@ -1,4 +1,4 @@
-import 'package:dartotsu/Functions/Extensions.dart';
+import 'package:weebverse/Functions/Extensions.dart';
 import 'package:flutter/material.dart';
 
 import '../../Widgets/ScrollConfig.dart';

@@ -1,4 +1,4 @@
-import 'package:dartotsu/Preferences/PrefManager.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

@@ -101,8 +101,8 @@ class CloudflareInterceptor(
         val host = originalRequest.url.host
         val hostOrigin = "${originalRequest.url.scheme}://$host"
         val headers = parseHeaders(originalRequest.headers)
-        val activity = com.anymex.runtimehost.RuntimeBridge.resolveActivity(context)
-        val usedUa = System.getProperty("anymex.ua.$host")?.takeIf { it.isNotBlank() }
+        val activity = com.weebverse.runtimehost.RuntimeBridge.resolveActivity(context)
+        val usedUa = System.getProperty("weebverse.ua.$host")?.takeIf { it.isNotBlank() }
             ?: originalRequest.header("User-Agent")?.takeIf { it.isNotBlank() }
             ?: defaultUserAgentProvider()
 
@@ -146,7 +146,7 @@ class CloudflareInterceptor(
                         latch.countDown()
                     }
                 },
-                "anymex",
+                "weebverse",
             )
 
             wv.webViewClient = object : WebViewClient() {
@@ -173,7 +173,7 @@ class CloudflareInterceptor(
                                 """
                                     addEventListener("message", ({data}) => {
                                         if (data?.source === "cloudflare-challenge" && data?.event === "interactiveBegin") {
-                                            anymex.interactiveDetected();
+                                            weebverse.interactiveDetected();
                                         }
                                     })
                                 """.trimIndent(),
@@ -231,7 +231,7 @@ class CloudflareInterceptor(
             android.webkit.CookieManager.getInstance().flush()
         } catch (_: Throwable) {}
         if (host.isNotBlank() && usedUa.isNotBlank()) {
-            System.setProperty("anymex.ua.$host", usedUa)
+            System.setProperty("weebverse.ua.$host", usedUa)
         }
         return usedUa
     }

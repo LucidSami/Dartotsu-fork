@@ -1,8 +1,8 @@
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Screens/WebView/WebView.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
-import 'package:dartotsu/Widgets/AlertDialogBuilder.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Screens/WebView/WebView.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Widgets/AlertDialogBuilder.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

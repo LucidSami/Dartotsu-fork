@@ -4,7 +4,7 @@ apply plugin: "org.jetbrains.kotlin.plugin.serialization"
 apply plugin: "org.jetbrains.kotlin.plugin.compose"
 
 android {
-    namespace = "com.anymex.runtimehost"
+    namespace = "com.weebverse.runtimehost"
     compileSdk = 36
 
     compileOptions {
@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.anymex.runtimehost"
+        applicationId = "com.weebverse.runtimehost"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

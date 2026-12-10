@@ -1,4 +1,4 @@
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/MediaNameAdapter.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Functions/MediaNameAdapter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzywuzzy/fuzzywuzzy.dart';
 

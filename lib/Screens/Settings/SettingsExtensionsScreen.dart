@@ -1,10 +1,10 @@
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Theme/ThemeManager.dart';
-import 'package:dartotsu_extension_bridge/ExtensionManager.dart';
-import 'package:dartotsu_extension_bridge/Extensions/ExtensionSettings.dart';
-import 'package:dartotsu_extension_bridge/Extensions/Extensions.dart';
-import 'package:dartotsu_extension_bridge/Models/Source.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
+import 'package:weebverse_extension_bridge/ExtensionManager.dart';
+import 'package:weebverse_extension_bridge/Extensions/ExtensionSettings.dart';
+import 'package:weebverse_extension_bridge/Extensions/Extensions.dart';
+import 'package:weebverse_extension_bridge/Models/Source.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

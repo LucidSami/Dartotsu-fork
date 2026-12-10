@@ -12,7 +12,7 @@ import '../../Functions/Function.dart';
 import '../../NetworkManager/CookieManager.dart';
 import '../../NetworkManager/NetworkManager.dart';
 import '../Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
-import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
+import 'package:weebverse_extension_bridge/WeebVerseBridge.dart';
 
 class WebView extends StatefulWidget {
   final String url;
@@ -67,18 +67,18 @@ class _WebViewState extends State<WebView> {
       } catch (_) {}
       await cookieManager.readCookiesFromWebView(url, _controller);
 
-      // Sync cookies & User-Agent to AnymeXBridge
+      // Sync cookies & User-Agent to WeebVerseBridge
       final domain = url.host;
       final cookies = cookieManager.getCookiesForDomain(domain);
       if (cookies.isNotEmpty) {
         final cookieHeader =
             cookies.map((c) => "${c.name}=${c.value}").join("; ");
         if (domain.isNotEmpty) {
-          AnymeXBridge.cookiesMap[domain] = cookieHeader;
+          WeebVerseBridge.cookiesMap[domain] = cookieHeader;
         }
         if (!Platform.isAndroid) {
           try {
-            await AnymeXBridge.setCookies(url.toString(), cookieHeader);
+            await WeebVerseBridge.setCookies(url.toString(), cookieHeader);
           } catch (_) {}
         }
       }
@@ -89,7 +89,7 @@ class _WebViewState extends State<WebView> {
         if (evaluatedUa is String && evaluatedUa.trim().isNotEmpty) {
           final ua = evaluatedUa.trim();
           Get.find<NetworkManager>().updateUserAgent(ua);
-          await AnymeXBridge.setUserAgent(url.toString(), ua);
+          await WeebVerseBridge.setUserAgent(url.toString(), ua);
         }
       } catch (_) {}
 
@@ -441,17 +441,17 @@ class _WebViewState extends State<WebView> {
       try {
         final cookieHeader =
             parsedStored.map((c) => "${c.name}=${c.value}").join("; ");
-        await AnymeXBridge.setCookies(uri.toString(), cookieHeader);
+        await WeebVerseBridge.setCookies(uri.toString(), cookieHeader);
         final evaluatedUa = await _controller?.evaluateJavascript(
           source: 'navigator.userAgent',
         );
         if (evaluatedUa is String && evaluatedUa.trim().isNotEmpty) {
           final ua = evaluatedUa.trim();
           Get.find<NetworkManager>().updateUserAgent(ua);
-          await AnymeXBridge.setUserAgent(uri.toString(), ua);
+          await WeebVerseBridge.setUserAgent(uri.toString(), ua);
         }
       } catch (e) {
-        debugPrint("Error syncing cookies to AnymeXBridge: $e");
+        debugPrint("Error syncing cookies to WeebVerseBridge: $e");
       }
 
       snackString("Saved ${parsedStored.length} cookies for $domain");

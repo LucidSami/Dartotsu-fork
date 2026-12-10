@@ -1,7 +1,7 @@
-import 'package:dartotsu/Screens/Settings/BaseSettingsScreen.dart';
-import 'package:dartotsu/Screens/Settings/SettingsAccountScreen.dart';
-import 'package:dartotsu/Screens/Settings/SettingsAddonScreen.dart';
-import 'package:dartotsu/Screens/Settings/SettingsThemeScreen.dart';
+import 'package:weebverse/Screens/Settings/BaseSettingsScreen.dart';
+import 'package:weebverse/Screens/Settings/SettingsAccountScreen.dart';
+import 'package:weebverse/Screens/Settings/SettingsAddonScreen.dart';
+import 'package:weebverse/Screens/Settings/SettingsThemeScreen.dart';
 import 'package:flutter/material.dart';
 
 import '../../Adaptor/Settings/SettingsAdaptor.dart';

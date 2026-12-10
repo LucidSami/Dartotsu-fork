@@ -1,10 +1,10 @@
-import 'package:dartotsu/DataClass/Anime.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Widgets/WrongTitle.dart';
-import 'package:dartotsu/Theme/ThemeProvider.dart';
-import 'package:dartotsu/Widgets/AlertDialogBuilder.dart';
-import 'package:dartotsu/Widgets/CustomBottomDialog.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/DataClass/Anime.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Widgets/WrongTitle.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
+import 'package:weebverse/Widgets/AlertDialogBuilder.dart';
+import 'package:weebverse/Widgets/CustomBottomDialog.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

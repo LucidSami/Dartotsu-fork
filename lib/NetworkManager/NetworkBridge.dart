@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/ExtensionBridge.dart';
+import 'package:weebverse_extension_bridge/ExtensionBridge.dart';
 import 'package:get/get.dart';
 
 import '../Preferences/PrefManager.dart';

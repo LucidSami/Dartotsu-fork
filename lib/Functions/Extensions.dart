@@ -1,4 +1,4 @@
-import 'package:dartotsu/Theme/ThemeProvider.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';

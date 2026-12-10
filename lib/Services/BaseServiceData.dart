@@ -1,4 +1,4 @@
-import 'package:dartotsu/Services/Api/Mutations.dart';
+import 'package:weebverse/Services/Api/Mutations.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 

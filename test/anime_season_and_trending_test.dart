@@ -1,11 +1,11 @@
-import 'package:dartotsu/Adaptor/Media/MediaPageSmallViewHolder.dart';
-import 'package:dartotsu/Api/Anilist/Anilist.dart';
-import 'package:dartotsu/Api/Anilist/AnilistQueries.dart';
-import 'package:dartotsu/Api/MyAnimeList/Mal.dart';
-import 'package:dartotsu/DataClass/Anime.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Functions/SeasonUtils.dart';
-import 'package:dartotsu/Services/ApiCacheManager.dart';
+import 'package:weebverse/Adaptor/Media/MediaPageSmallViewHolder.dart';
+import 'package:weebverse/Api/Anilist/Anilist.dart';
+import 'package:weebverse/Api/Anilist/AnilistQueries.dart';
+import 'package:weebverse/Api/MyAnimeList/Mal.dart';
+import 'package:weebverse/DataClass/Anime.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Functions/SeasonUtils.dart';
+import 'package:weebverse/Services/ApiCacheManager.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

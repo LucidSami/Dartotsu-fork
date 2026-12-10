@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Services/Screens/BaseSearchScreen.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/Services/Screens/BaseSearchScreen.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';

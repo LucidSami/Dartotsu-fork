@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
+import 'package:weebverse_extension_bridge/WeebVerseBridge.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart' as webview;
 import 'package:rhttp/rhttp.dart';
 
@@ -202,7 +202,7 @@ class CookieManager extends Interceptor {
       cookieMap[c.name] = c.value;
     }
 
-    final bridgeCookies = _lookupHostMap(AnymeXRuntimeBridge.cookiesMap, host);
+    final bridgeCookies = _lookupHostMap(WeebVerseRuntimeBridge.cookiesMap, host);
     if (bridgeCookies != null && bridgeCookies.isNotEmpty) {
       for (final part in bridgeCookies.split(';')) {
         final trimmed = part.trim();
@@ -216,7 +216,7 @@ class CookieManager extends Interceptor {
 
     var headers = request.headers ?? HttpHeaders.empty;
 
-    final bridgeUa = _lookupHostMap(AnymeXRuntimeBridge.userAgentMap, host);
+    final bridgeUa = _lookupHostMap(WeebVerseRuntimeBridge.userAgentMap, host);
     if (bridgeUa != null && bridgeUa.isNotEmpty) {
       final hasExplicitUa = headers.containsKey(HttpHeaderName.userAgent);
       if (!hasExplicitUa) {

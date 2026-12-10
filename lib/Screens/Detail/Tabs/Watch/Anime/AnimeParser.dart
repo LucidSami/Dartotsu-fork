@@ -1,5 +1,5 @@
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/BaseParser.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/BaseParser.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
@@ -466,7 +466,7 @@ Map<String, DEpisode> processEpisodes(List<DEpisode> chapters) {
     final titleToInspect = episode.name ?? rawTitle;
     final cleanTitle = titleToInspect.trim();
 
-    // 1. Season/Episode detection from title using AnymeX robust regexes
+    // 1. Season/Episode detection from title using WeebVerse robust regexes
     double? titleEpNum;
     int? detectedSeason;
 

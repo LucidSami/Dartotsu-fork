@@ -1,5 +1,5 @@
-import 'package:dartotsu/Api/Anilist/Screen/Widgets/SearchFilter.dart';
-import 'package:dartotsu/DataClass/User.dart';
+import 'package:weebverse/Api/Anilist/Screen/Widgets/SearchFilter.dart';
+import 'package:weebverse/DataClass/User.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

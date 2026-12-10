@@ -4,7 +4,6 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links
-  dartotsu_extension_bridge
   dynamic_color
   flutter_inappwebview_windows
   flutter_media_session
@@ -17,6 +16,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   share_plus
   url_launcher_windows
   volume_controller
+  weebverse_extension_bridge
   window_to_front
 )
 

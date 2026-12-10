@@ -1,6 +1,6 @@
 # Build Workflow Triggers
 
-This document describes how to trigger different build workflows in Dartotsu using specific commit message patterns.
+This document describes how to trigger different build workflows in WeebVerse using specific commit message patterns.
 
 ## General Format
 Add one of the following tags in your commit message square brackets to trigger builds:

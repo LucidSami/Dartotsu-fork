@@ -1,4 +1,4 @@
-import 'package:dartotsu/Screens/Anime/Player/SubtitleTextFormatter.dart';
+import 'package:weebverse/Screens/Anime/Player/SubtitleTextFormatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

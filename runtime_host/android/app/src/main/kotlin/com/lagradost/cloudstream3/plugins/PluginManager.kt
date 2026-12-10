@@ -243,13 +243,13 @@ object PluginManager {
                     Log.e(PLUGIN_TAG, "Failed to load resources for plugin $filePath", e)
                 }
 
-                val act = com.anymex.runtimehost.RuntimeBridge.resolveActivity(context)
+                val act = com.weebverse.runtimehost.RuntimeBridge.resolveActivity(context)
                 if (act != null) {
                     com.lagradost.cloudstream3.MainActivity.activity = act
                     com.lagradost.cloudstream3.MainActivity.context = act
                 }
                 val baseLoadContext: Context = (context as? AppCompatActivity)
-                    ?: com.anymex.runtimehost.RuntimeBridge.resolveAppCompatActivity(context)
+                    ?: com.weebverse.runtimehost.RuntimeBridge.resolveAppCompatActivity(context)
                     ?: act
                     ?: context
                 withContext(Dispatchers.Main) {

@@ -1,7 +1,7 @@
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/Models/TorrentInfo.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/RestClient.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/TorrServerAddon.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/TorrServerControllerRust.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/Models/TorrentInfo.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/RestClient.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/TorrServerAddon.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/TorrServerControllerRust.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 

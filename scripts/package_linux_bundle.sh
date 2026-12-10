@@ -218,7 +218,7 @@ ldconfig -n "$LIB_DIR" || true
 # Strict self-containment verification with LD_LIBRARY_PATH unset.
 for req in \
   "$BUNDLE_DIR/weebverse" \
-  "$LIB_DIR/libdartotsu_torrent.so" \
+  "$LIB_DIR/libweebverse_torrent.so" \
   "$LIB_DIR/librhttp.so" \
   "$LIB_DIR/libisar.so" \
   "$LIB_DIR/libmpv.so.2" \

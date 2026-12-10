@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../DataClass/SearchResults.dart';

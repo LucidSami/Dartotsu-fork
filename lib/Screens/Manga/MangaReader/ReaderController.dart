@@ -1,8 +1,8 @@
-import 'package:dartotsu/Adaptor/Chapter/ChapterAdaptor.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Adaptor/Chapter/ChapterAdaptor.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

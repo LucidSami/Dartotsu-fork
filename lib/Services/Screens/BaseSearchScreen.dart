@@ -1,6 +1,6 @@
-import 'package:dartotsu/DataClass/SearchResults.dart';
-import 'package:dartotsu/Functions/Function.dart';
-import 'package:dartotsu/Screens/Search/SearchScreen.dart';
+import 'package:weebverse/DataClass/SearchResults.dart';
+import 'package:weebverse/Functions/Function.dart';
+import 'package:weebverse/Screens/Search/SearchScreen.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 

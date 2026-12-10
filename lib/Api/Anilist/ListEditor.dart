@@ -1,5 +1,5 @@
 import 'package:collection/collection.dart';
-import 'package:dartotsu/Adaptor/Settings/SettingsAdaptor.dart';
+import 'package:weebverse/Adaptor/Settings/SettingsAdaptor.dart';
 import 'package:expandable_widgets/expandable_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

@@ -1,4 +1,4 @@
-import 'package:dartotsu/Widgets/LoadSvg.dart';
+import 'package:weebverse/Widgets/LoadSvg.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 

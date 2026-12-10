@@ -1,7 +1,7 @@
 <!--
 # Pull Request
 **Description:**  
-Submit changes or improvements to Dartotsu
+Submit changes or improvements to WeebVerse
 
 **Title:**  
 Provide a concise and descriptive title for your pull request

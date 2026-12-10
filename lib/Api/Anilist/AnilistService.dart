@@ -1,11 +1,11 @@
-import 'package:dartotsu/Api/Anilist/Screen/AnilistAnimeScreen.dart';
-import 'package:dartotsu/Api/Anilist/Screen/AnilistSearchScreen.dart';
-import 'package:dartotsu/Services/Screens/BaseAnimeScreen.dart';
-import 'package:dartotsu/Services/Screens/BaseHomeScreen.dart';
-import 'package:dartotsu/Services/Screens/BaseLoginScreen.dart';
-import 'package:dartotsu/Services/Screens/BaseMangaScreen.dart';
-import 'package:dartotsu/Services/Screens/BaseSearchScreen.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Api/Anilist/Screen/AnilistAnimeScreen.dart';
+import 'package:weebverse/Api/Anilist/Screen/AnilistSearchScreen.dart';
+import 'package:weebverse/Services/Screens/BaseAnimeScreen.dart';
+import 'package:weebverse/Services/Screens/BaseHomeScreen.dart';
+import 'package:weebverse/Services/Screens/BaseLoginScreen.dart';
+import 'package:weebverse/Services/Screens/BaseMangaScreen.dart';
+import 'package:weebverse/Services/Screens/BaseSearchScreen.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 

@@ -1,8 +1,8 @@
-import 'package:dartotsu/Adaptor/Charactes/Widgets/EntitySection.dart';
-import 'package:dartotsu/Adaptor/Media/Widgets/MediaSection.dart';
-import 'package:dartotsu/DataClass/Character.dart';
-import 'package:dartotsu/Theme/ThemeProvider.dart';
-import 'package:dartotsu/Widgets/CachedNetworkImage.dart';
+import 'package:weebverse/Adaptor/Charactes/Widgets/EntitySection.dart';
+import 'package:weebverse/Adaptor/Media/Widgets/MediaSection.dart';
+import 'package:weebverse/DataClass/Character.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
+import 'package:weebverse/Widgets/CachedNetworkImage.dart';
 import 'package:expandable_text/expandable_text.dart';
 import 'package:flutter/material.dart';
 import 'package:html/parser.dart' as html_parser;

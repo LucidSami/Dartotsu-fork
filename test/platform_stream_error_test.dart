@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dartotsu/Screens/Error/ErrorScreen.dart';
+import 'package:weebverse/Screens/Error/ErrorScreen.dart';
 
 void main() {
   group('Platform Stream Teardown Error Handling', () {

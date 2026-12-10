@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/AnymeXBridge.dart';
+import 'package:weebverse_extension_bridge/WeebVerseBridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart'
     hide CookieManager;
@@ -106,7 +106,7 @@ class _CloudflareBypassWebViewState extends State<CloudflareBypassWebView> {
         try {
           final host = Uri.tryParse(origin)?.host ?? '';
           if (host.isNotEmpty) {
-            AnymeXRuntimeBridge.cookiesMap.remove(host);
+            WeebVerseRuntimeBridge.cookiesMap.remove(host);
           }
         } catch (_) {}
       }

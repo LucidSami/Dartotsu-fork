@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dartotsu/DataClass/Media.dart';
-import 'package:dartotsu/DataClass/Anime.dart';
-import 'package:dartotsu/DataClass/Manga.dart';
-import 'package:dartotsu/Adaptor/Media/Widgets/MediaCountdownPill.dart';
-import 'package:dartotsu/Screens/Detail/Widgets/Releasing.dart';
-import 'package:dartotsu/Theme/ThemeProvider.dart';
+import 'package:weebverse/DataClass/Media.dart';
+import 'package:weebverse/DataClass/Anime.dart';
+import 'package:weebverse/DataClass/Manga.dart';
+import 'package:weebverse/Adaptor/Media/Widgets/MediaCountdownPill.dart';
+import 'package:weebverse/Screens/Detail/Widgets/Releasing.dart';
+import 'package:weebverse/Theme/ThemeProvider.dart';
 import 'package:provider/provider.dart';
 
 void main() {

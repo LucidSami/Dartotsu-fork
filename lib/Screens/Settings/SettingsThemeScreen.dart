@@ -1,6 +1,6 @@
-import 'package:dartotsu/Preferences/PrefManager.dart';
-import 'package:dartotsu/Screens/Settings/BaseSettingsScreen.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
+import 'package:weebverse/Screens/Settings/BaseSettingsScreen.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 

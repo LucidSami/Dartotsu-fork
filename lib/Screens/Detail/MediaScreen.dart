@@ -2,14 +2,14 @@ import 'dart:convert';
 import 'dart:ui';
 
 
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Info/InfoPage.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Anime/AnimeWatchScreen.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Manga/MangaWatchScreen.dart';
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Source/Source.dart';
-import 'package:dartotsu/Theme/Themes/fromCode.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Info/InfoPage.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Anime/AnimeWatchScreen.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Manga/MangaWatchScreen.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Source/Source.dart';
+import 'package:weebverse/Theme/Themes/fromCode.dart';
 import 'package:expandable_page_view/expandable_page_view.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:collection/collection.dart';
-import 'package:dartotsu/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
-import 'package:dartotsu/Preferences/PrefManager.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/DefaultPlayerSettings/DefaultPlayerSettings.dart';
+import 'package:weebverse/Preferences/PrefManager.dart';
 import '../MpvConfig.dart';
 import '../VideoCacheManager.dart';
-import 'package:dartotsu_extension_bridge/AddonManager.dart';
-import 'package:dartotsu_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
-import 'package:dartotsu_extension_bridge/Models/Video.dart' as v;
+import 'package:weebverse_extension_bridge/AddonManager.dart';
+import 'package:weebverse_extension_bridge/Engines/TorrentEngine/LibTorrentAddon.dart';
+import 'package:weebverse_extension_bridge/Models/Video.dart' as v;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';

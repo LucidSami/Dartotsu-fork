@@ -20,7 +20,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AnymeXRuntimeHost"
+rootProject.name = "WeebVerseRuntimeHost"
 include ':app'
 include ':kotatsu_ext'
 project(':kotatsu_ext').projectDir = new File(settingsDir, "../kotatsu_ext")

@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/version-v1.00%20LTS-FF007F?style=for-the-badge&labelColor=000000" alt="Version v1.00 LTS" />
   <img src="https://img.shields.io/badge/package-com.weebverse.app-FF1744?style=for-the-badge&labelColor=000000" alt="Package ID" />
   <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20iOS-FF007F?style=for-the-badge&labelColor=000000" alt="Supported Platforms" />
-  <a href="https://github.com/LucidSami/Dartotsu-fork/releases"><img src="https://img.shields.io/github/v/release/LucidSami/Dartotsu-fork?style=for-the-badge&label=Releases&labelColor=000000&color=FF1744" alt="GitHub Releases" /></a>
+  <a href="https://github.com/LucidSami/WeebVerse/releases"><img src="https://img.shields.io/github/v/release/LucidSami/WeebVerse?style=for-the-badge&label=Releases&labelColor=000000&color=FF1744" alt="GitHub Releases" /></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-UPL-FF5DAE?style=for-the-badge&labelColor=000000" alt="License UPL" /></a>
 </p>
 
@@ -47,7 +47,7 @@
 
 ## 📥 Downloads
 
-Pre-built release packages are published on **[GitHub Releases](https://github.com/LucidSami/Dartotsu-fork/releases)**:
+Pre-built release packages are published on **[GitHub Releases](https://github.com/LucidSami/WeebVerse/releases)**:
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |
@@ -74,8 +74,8 @@ Pre-built release packages are published on **[GitHub Releases](https://github.c
 
 ```bash
 # Clone the repository (including submodules)
-git clone --recursive https://github.com/LucidSami/Dartotsu-fork.git
-cd Dartotsu-fork
+git clone --recursive https://github.com/LucidSami/WeebVerse.git
+cd WeebVerse
 
 # Fetch Flutter/Dart dependencies and generate localizations
 flutter pub get
@@ -113,12 +113,10 @@ flutter test
 
 ## 🤝 Upstream Ecosystem Acknowledgments
 
-WeebVerse builds upon years of open-source innovation from the broader anime, manga, and light-novel community:
-- **[Dartotsu](https://github.com/aayush2622/Dartotsu)**
+WeebVerse uses its custom **WeebVerse Extension Bridge** (`weebverse_extension_bridge`) and **WeebVerse Runtime Host** (`com.weebverse.runtimehost`) alongside open-source extension ecosystems:
 - **[Saikou](https://github.com/saikou-app/saikou)**
-- **[Dantotsu](https://git.rebelonion.dev/rebelonion/Dantotsu/)**
-- **[AnymeX](https://github.com/RyanYuuki/AnymeX)**
 - **[CloudStream](https://github.com/recloudstream/cloudstream)**
+- **[Aniyomi](https://github.com/aniyomiorg/aniyomi)**
 - **[LNReader](https://github.com/LNReader/lnreader)**
 
 ## 📄 License

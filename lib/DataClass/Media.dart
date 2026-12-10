@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:dartotsu/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 import '../Api/Anilist/Data/fuzzyData.dart';

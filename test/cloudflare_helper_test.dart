@@ -1,4 +1,4 @@
-import 'package:dartotsu/Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
+import 'package:weebverse/Screens/Detail/Tabs/Watch/Functions/CloudflareHelper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

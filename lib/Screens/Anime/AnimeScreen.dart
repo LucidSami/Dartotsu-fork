@@ -1,6 +1,6 @@
-import 'package:dartotsu/Functions/Extensions.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
-import 'package:dartotsu/Theme/ThemeManager.dart';
+import 'package:weebverse/Functions/Extensions.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Theme/ThemeManager.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get_state_manager/src/rx_flutter/rx_obx_widget.dart';
 import 'package:get/get_utils/src/extensions/context_extensions.dart';

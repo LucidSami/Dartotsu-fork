@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:dartotsu/DataClass/Media.dart' as m;
-import 'package:dartotsu/Screens/Anime/Player/Platform/BaseVideoPlayer.dart';
-import 'package:dartotsu_extension_bridge/dartotsu_extension_bridge.dart';
+import 'package:weebverse/DataClass/Media.dart' as m;
+import 'package:weebverse/Screens/Anime/Player/Platform/BaseVideoPlayer.dart';
+import 'package:weebverse_extension_bridge/weebverse_extension_bridge.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_media_session/flutter_media_session.dart';
 import 'package:get/get.dart';

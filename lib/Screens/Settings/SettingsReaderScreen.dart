@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:dartotsu/Screens/Settings/BaseSettingsScreen.dart';
+import 'package:weebverse/Screens/Settings/BaseSettingsScreen.dart';
 import 'package:flutter/material.dart';
 
 import '../../Adaptor/Settings/SettingsAdaptor.dart';
 import '../../DataClass/Media.dart';
 import '../../DataClass/Setting.dart';
-import 'package:dartotsu/Theme/LanguageSwitcher.dart';
+import 'package:weebverse/Theme/LanguageSwitcher.dart';
 import '../../Preferences/IsarDataClasses/DefaultReaderSettings/DafaultReaderSettings.dart';
 import '../../Preferences/IsarDataClasses/MediaSettings/MediaSettings.dart';
 import '../../Preferences/PrefManager.dart';

@@ -158,7 +158,7 @@ class SettingsCommonScreenState extends BaseSettingsScreen {
                     );
                     if (dirPath == null) return;
                     final fileName =
-                        'dartotsu_backup_${DateTime.now().millisecondsSinceEpoch}.json';
+                        'weebverse_backup_${DateTime.now().millisecondsSinceEpoch}.json';
                     final file = File(p.join(dirPath, fileName));
                     await file.writeAsString(jsonStr);
                     snackString('Backup saved to $fileName');

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dartotsu_extension_bridge/Runtime/BundledRuntimeLocator.dart';
+import 'package:weebverse_extension_bridge/Runtime/BundledRuntimeLocator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 

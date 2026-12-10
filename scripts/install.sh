@@ -2,13 +2,13 @@
 set -e
 
 # =============================================================================
-# 🎯 DARTOTSU INSTALLER - Beautiful Terminal Experience
+# 🎯 WEEBVERSE INSTALLER - Beautiful Terminal Experience
 # =============================================================================
 
 # Define application details
-OWNER='aayush2622'
-REPO='Dartotsu'
-APP_NAME='Dartotsu'
+OWNER='LucidSami'
+REPO='WeebVerse'
+APP_NAME='WeebVerse'
 
 # Installation paths
 INSTALL_DIR="$HOME/.local/share/$APP_NAME"
@@ -33,7 +33,7 @@ BOLD='\033[1m'
 DIM='\033[2m'
 RESET='\033[0m'
 
-# Dartotsu gradient colors (teal to cyan)
+# WeebVerse gradient colors (teal to cyan)
 GRAD1='\033[38;5;30m'   # Dark teal
 GRAD2='\033[38;5;36m'   # Medium teal
 GRAD3='\033[38;5;42m'   # Teal
@@ -107,8 +107,8 @@ progress_bar() {
 
 # Compare commit SHAs between repos
 compare_commits() {
-    local main_repo="aayush2622/Dartotsu"
-    local alpha_repo="grayankit/Dartotsu-Downloader"
+    local main_repo="LucidSami/WeebVerse"
+    local alpha_repo="LucidSami/WeebVerse"
 
     echo
     echo -ne "${CYAN}${ICON_ROBOT}${RESET} ${BOLD}Initiating quantum commit analysis${RESET}"
@@ -255,17 +255,17 @@ warn_msg() {
 # Stylized menu
 show_menu() {
     # Glitch effect
-    echo -e "${GRAD1}█${GRAD2}█${GRAD3}█${GRAD4}█${GRAD5}█${GRAD6}█${RESET} ${BOLD}DARTOTSU CONTROL PANEL${RESET} ${GRAD6}█${GRAD5}█${GRAD4}█${GRAD3}█${GRAD2}█${GRAD1}█${RESET}"
+    echo -e "${GRAD1}█${GRAD2}█${GRAD3}█${GRAD4}█${GRAD5}█${GRAD6}█${RESET} ${BOLD}WEEBVERSE CONTROL PANEL${RESET} ${GRAD6}█${GRAD5}█${GRAD4}█${GRAD3}█${GRAD2}█${GRAD1}█${RESET}"
     echo
     echo -e "${BOLD}${CYAN}╔═══════════════════════════════════════════════════════╗${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}                                                     ${CYAN}${BOLD}║${RESET}"
-    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_ROBOT} ${GREEN}${BOLD}[I]${RESET} ${ICON_DOWNLOAD} Install Dartotsu ${GRAY}(Get Started)${RESET}      ${CYAN}${BOLD}║${RESET}"
+    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_ROBOT} ${GREEN}${BOLD}[I]${RESET} ${ICON_DOWNLOAD} Install WeebVerse ${GRAY}(Get Started)${RESET}      ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}      ${GREEN}Deploy the ultimate anime experience${RESET}        ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}                                                     ${CYAN}${BOLD}║${RESET}"
-    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_LIGHTNING} ${YELLOW}${BOLD}[U]${RESET} ${ICON_UPDATE} Update Dartotsu ${GRAY}(Stay Current)${RESET}     ${CYAN}${BOLD}║${RESET}"
+    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_LIGHTNING} ${YELLOW}${BOLD}[U]${RESET} ${ICON_UPDATE} Update WeebVerse ${GRAY}(Stay Current)${RESET}     ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}      ${YELLOW}Upgrade to the latest and greatest${RESET}         ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}                                                     ${CYAN}${BOLD}║${RESET}"
-    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_BOMB} ${RED}${BOLD}[R]${RESET} ${ICON_UNINSTALL} Remove Dartotsu ${GRAY}(Nuclear Option)${RESET}   ${CYAN}${BOLD}║${RESET}"
+    echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_BOMB} ${RED}${BOLD}[R]${RESET} ${ICON_UNINSTALL} Remove WeebVerse ${GRAY}(Nuclear Option)${RESET}   ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}      ${RED}Complete annihilation of installation${RESET}       ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}                                                     ${CYAN}${BOLD}║${RESET}"
     echo -e "${BOLD}${CYAN}║${RESET}  ${ICON_GHOST} ${CYAN}${BOLD}[Q]${RESET} ${ICON_SPARKLES} Quit ${GRAY}(Escape the Matrix)${RESET}            ${CYAN}${BOLD}║${RESET}"
@@ -321,10 +321,10 @@ detect_shell_rc() {
 add_updater_alias() {
   local shell_rc
   shell_rc=$(detect_shell_rc)
-  local alias_line="alias dartotsu-updater='bash <(curl -s https://raw.githubusercontent.com/aayush2622/Dartotsu/main/scripts/install.sh) update'"
+  local alias_line="alias weebverse-updater='bash <(curl -s https://raw.githubusercontent.com/LucidSami/WeebVerse/main/scripts/install.sh) update'"
 
   if grep -Fxq "$alias_line" "$shell_rc" 2>/dev/null; then
-    echo -ne "${YELLOW}${ICON_WARNING}${RESET} The 'dartotsu-updater' alias already exists in your shell config file ($(basename "$shell_rc")). Would you like to remove it? [y/N]: "
+    echo -ne "${YELLOW}${ICON_WARNING}${RESET} The 'weebverse-updater' alias already exists in your shell config file ($(basename "$shell_rc")). Would you like to remove it? [y/N]: "
     read -r remove_response
     case "$remove_response" in
       [yY][eE][sS]|[yY])
@@ -336,13 +336,13 @@ add_updater_alias() {
         ;;
     esac
   else
-    echo -ne "${CYAN}${ICON_MAGIC}${RESET} Would you like to add the 'dartotsu-updater' alias to your shell config file ($(basename "$shell_rc"))? [y/N]: "
+    echo -ne "${CYAN}${ICON_MAGIC}${RESET} Would you like to add the 'weebverse-updater' alias to your shell config file ($(basename "$shell_rc"))? [y/N]: "
     read -r add_response
     case "$add_response" in
       [yY][eE][sS]|[yY])
         echo "$alias_line" >> "$shell_rc"
         echo -e " ${GREEN}${ICON_SUCCESS} Alias added to $(basename "$shell_rc")${RESET}"
-        info_msg "You can now run '${BOLD}dartotsu-updater${RESET}' to update anytime!"
+        info_msg "You can now run '${BOLD}weebverse-updater${RESET}' to update anytime!"
         info_msg "Run '${BOLD}source $shell_rc${RESET}' or restart your terminal to activate the alias"
         ;;
       *)
@@ -619,7 +619,7 @@ case "${ANSWER,,}" in
         ;;
     a)
         OWNER="grayankit"
-        REPO="Dartotsu-Downloader"
+        REPO="WeebVerse"
         API_URL="https://api.github.com/repos/$OWNER/$REPO/releases/latest"
         info_msg "Fetching alpha build..."
         echo
@@ -682,7 +682,7 @@ esac
     # Install icon
     echo -ne "${CYAN}${ICON_DOWNLOAD}${RESET} Installing icon..."
     mkdir -p "$(dirname "$ICON_FILE")"
-    fallback_icon_url='https://raw.githubusercontent.com/aayush2622/Dartotsu/main/assets/images/logo.png'
+    fallback_icon_url='https://raw.githubusercontent.com/LucidSami/WeebVerse/main/assets/images/logo.png'
     if wget -q "$fallback_icon_url" -O "$ICON_FILE" 2>/dev/null; then
         echo -e " ${GREEN}${ICON_SUCCESS} Done!${RESET}"
     else
@@ -700,7 +700,7 @@ Exec=$LINK
 Icon=$ICON_FILE
 Type=Application
 Categories=AudioVideo;Player
-MimeType=x-scheme-handler/dar;x-scheme-handler/anymex;x-scheme-handler/sugoireads;x-scheme-handler/mangayomi;
+MimeType=x-scheme-handler/weebverse;x-scheme-handler/sugoireads;x-scheme-handler/mangayomi;
 EOL
     chmod +x "$DESKTOP_FILE"
 
@@ -817,7 +817,7 @@ main_loop() {
                 ;;
             q|quit|exit)
                 echo
-                type_text "Thanks for using Dartotsu Installer! ${ICON_SPARKLES}" 0.05
+                type_text "Thanks for using WeebVerse Installer! ${ICON_SPARKLES}" 0.05
                 echo -e "${GRAY}${DIM}Goodbye!${RESET}"
                 exit 0
                 ;;
